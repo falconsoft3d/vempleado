@@ -300,6 +300,9 @@ a { color: inherit; text-decoration: none; }
 .grid-table th, .grid-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
 .grid-table thead th { color: var(--muted); font-weight: 600; background: var(--bg); }
 .grid-table .num { text-align: center; }
+/* Cabecera fija: la grilla scrollea dentro de su caja (el overflow-x del wrap impide el sticky contra la página) */
+.grid-scroll { max-height: calc(100vh - 220px); overflow: auto; }
+.grid-scroll .grid-table thead th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 var(--border); }
 .grid-table select { font: inherit; padding: 0.35rem; border: 1px solid var(--border); border-radius: 6px; max-width: 260px; background: var(--surface); }
 .grid-table input[type="number"] { font: inherit; width: 4.5rem; padding: 0.35rem; text-align: center; border: 1px solid var(--border); border-radius: 6px; }
 .grid-table input[type="checkbox"] { width: 18px; height: 18px; }

@@ -209,16 +209,16 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
                 {type.name}
               </label>
             ))}
+            <label>
+              <input type="checkbox" checked={showNote} onChange={() => toggleColumn("note")} />
+              Notas
+            </label>
             {FLAGS.map((flag) => (
               <label key={flag.key}>
                 <input type="checkbox" checked={!hidden.includes(flag.key)} onChange={() => toggleColumn(flag.key)} />
                 {flag.name}
               </label>
             ))}
-            <label>
-              <input type="checkbox" checked={showNote} onChange={() => toggleColumn("note")} />
-              Notas
-            </label>
           </div>
         </details>
         {allEmployees.length > 1 && (
@@ -247,7 +247,8 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
           (BIM → Datos → Costes → Horas extras).
         </p>
       )}
-      <div className="table-wrap">
+      {/* Scroll propio de la grilla para que la cabecera quede fija */}
+      <div className="table-wrap grid-scroll">
         <table className="grid-table">
           <thead>
             <tr>
@@ -306,12 +307,12 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
                   {type.name}
                 </th>
               ))}
+              {showNote && <th>Notas</th>}
               {flags.map((flag) => (
                 <th key={flag.key} className="num">
                   {flag.name}
                 </th>
               ))}
-              {showNote && <th>Notas</th>}
             </tr>
           </thead>
           {visibleEmployees.map((employee) => {
@@ -416,16 +417,6 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
                         )}
                       </td>
                     ))}
-                    {flags.map((flag) => (
-                      <td key={flag.key} className={row[flag.key] ? "num filled" : "num"}>
-                        <input
-                          type="checkbox"
-                          aria-label={`${flag.name} ${formatDate(row.date)}`}
-                          checked={row[flag.key]}
-                          onChange={(event) => update(row.key, (current) => ({ ...current, [flag.key]: event.target.checked }))}
-                        />
-                      </td>
-                    ))}
                     {showNote && (
                       <td>
                         <input
@@ -438,6 +429,16 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
                         />
                       </td>
                     )}
+                    {flags.map((flag) => (
+                      <td key={flag.key} className={row[flag.key] ? "num filled" : "num"}>
+                        <input
+                          type="checkbox"
+                          aria-label={`${flag.name} ${formatDate(row.date)}`}
+                          checked={row[flag.key]}
+                          onChange={(event) => update(row.key, (current) => ({ ...current, [flag.key]: event.target.checked }))}
+                        />
+                      </td>
+                    ))}
                   </tr>
                 ))}
                 <tr className="total-row">
@@ -447,12 +448,12 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
                       {total(employeeRows, type.id)}
                     </td>
                   ))}
+                  {showNote && <td />}
                   {flags.map((flag) => (
                     <td key={flag.key} className="num">
                       {employeeRows.filter((row) => row[flag.key]).length}
                     </td>
                   ))}
-                  {showNote && <td />}
                 </tr>
               </tbody>
             );
