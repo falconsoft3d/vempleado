@@ -339,6 +339,18 @@ a { color: inherit; text-decoration: none; }
 .preset { font-size: 0.85rem; padding: 0.35rem 0.75rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); }
 .preset:hover { background: var(--bg); }
 .preset.active { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+.favorites { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.favorites-caption { font-size: 0.85rem; font-weight: 500; color: var(--muted); margin-right: 0.25rem; }
+.favorite { display: inline-flex; align-items: center; font-size: 0.85rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); }
+.favorite a { padding: 0.35rem 0.25rem 0.35rem 0.75rem; }
+.favorite button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 1rem; line-height: 1; padding: 0.2rem 0.6rem 0.25rem 0.35rem; border-radius: 999px; }
+.favorite button:hover { color: var(--error-text); }
+.favorite:hover { background: var(--bg); }
+.favorite.active { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+button.preset { font: inherit; font-size: 0.85rem; cursor: pointer; color: inherit; }
+.favorite-form { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.favorite-form input { font: inherit; font-size: 0.85rem; padding: 0.35rem 0.6rem; border: 1px solid var(--primary); border-radius: 8px; background: var(--surface); width: 200px; }
+.favorite-form .btn { font-size: 0.85rem; padding: 0.35rem 0.75rem; }
 
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
 .kpi { display: grid; gap: 0.25rem; }

@@ -24,7 +24,7 @@ type Props = {
   to: string;
   employeeIds: number[];
   departmentId: number | null;
-  jobId: number | null;
+  jobIds: number[];
   employees: DashboardEmployee[];
   departments: Named[];
 };
@@ -80,7 +80,7 @@ const detailRow = (line: DashboardLine): Cell[] => [
  * Al hacer clic en una obra se despliegan sus horas por empleado (y en cada empleado, sus líneas); en un empleado, sus obras; en un departamento, sus empleados.
  */
 export default function ProjectTable(props: Props) {
-  const { projects, total, from, to, employeeIds, departmentId, jobId, employees, departments } = props;
+  const { projects, total, from, to, employeeIds, departmentId, jobIds, employees, departments } = props;
   const [view, setView] = useState<View>("project");
   const [hiddenColumns, toggleColumn] = useHiddenColumns();
   const hidden = hiddenColumns[view] ?? [];
@@ -100,7 +100,7 @@ export default function ProjectTable(props: Props) {
   const period = `${from}_${to}`;
 
   // Al cambiar el filtro (fechas, departamento, puesto o empleados) el detalle cargado ya no vale
-  const scope = `${period}|${departmentId ?? ""}|${jobId ?? ""}|${employeeIds.join(",")}`;
+  const scope = `${period}|${departmentId ?? ""}|${jobIds.join(",")}|${employeeIds.join(",")}`;
   const [loadedScope, setLoadedScope] = useState(scope);
   if (loadedScope !== scope) {
     setLoadedScope(scope);
@@ -117,7 +117,7 @@ export default function ProjectTable(props: Props) {
     setOpenId(project.id);
     if (lines[project.id]) return;
     startLoading(async () => {
-      const result = await dashboardDetailAction(project.id, from, to, employeeIds, departmentId, jobId);
+      const result = await dashboardDetailAction(project.id, from, to, employeeIds, departmentId, jobIds);
       if (!result.ok) {
         setError(result.error);
         return;

@@ -97,9 +97,9 @@ export async function dashboardDetailAction(
   dateTo: string,
   employeeIds: number[],
   departmentId: number | null,
-  jobId: number | null,
+  jobIds: number[],
 ) {
   return withSession((s) =>
-    odoo.getDashboardDetail(s.url, s.token, projectId, dateFrom, dateTo, employeeIds, departmentId, jobId),
+    odoo.getDashboardDetail(s.url, s.token, projectId, dateFrom, dateTo, employeeIds, departmentId, jobIds),
   );
 }

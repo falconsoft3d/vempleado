@@ -163,6 +163,8 @@ export type DashboardData = {
   // Opcionales: Odoo los envía desde la versión con el filtro por puesto de trabajo
   jobs?: Named[];
   job_id?: number | null;
+  // Opcional: Odoo lo envía desde la versión con selección múltiple de puestos
+  job_ids?: number[];
   // Opcionales: Odoo los envía desde la versión con el KPI de horas extra
   overtime_50?: number;
   overtime_100?: number;
@@ -193,6 +195,16 @@ export type DashboardLine = {
   imputed_by: string | null;
 };
 
+/** Puestos elegidos; job_id solo con uno, para que un Odoo sin selección múltiple siga filtrando bien. */
+function jobParams(jobIds: number[]) {
+  return { job_ids: jobIds, job_id: jobIds.length === 1 ? jobIds[0] : null };
+}
+
+/** Puestos que Odoo aplicó (job_ids desde la versión con selección múltiple; antes, job_id). */
+export function selectedJobIds(data: DashboardData | null) {
+  return data?.job_ids ?? (data?.job_id ? [data.job_id] : []);
+}
+
 export function getDashboardDetail(
   baseUrl: string,
   token: string,
@@ -201,7 +213,7 @@ export function getDashboardDetail(
   dateTo: string,
   employeeIds: number[],
   departmentId: number | null,
-  jobId: number | null,
+  jobIds: number[],
 ) {
   return call<{ lines: DashboardLine[] }>(baseUrl, "/bim/portal/dashboard/detail", {
     token,
@@ -210,7 +222,7 @@ export function getDashboardDetail(
     date_to: dateTo,
     employee_ids: employeeIds,
     department_id: departmentId,
-    job_id: jobId,
+    ...jobParams(jobIds),
   });
 }
 
@@ -221,7 +233,7 @@ export function getDashboard(
   dateTo: string,
   employeeIds: number[],
   departmentId: number | null,
-  jobId: number | null,
+  jobIds: number[],
 ) {
   return call<DashboardData>(baseUrl, "/bim/portal/dashboard", {
     token,
@@ -229,6 +241,6 @@ export function getDashboard(
     date_to: dateTo,
     employee_ids: employeeIds,
     department_id: departmentId,
-    job_id: jobId,
+    ...jobParams(jobIds),
   });
 }

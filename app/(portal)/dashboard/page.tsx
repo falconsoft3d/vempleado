@@ -1,27 +1,35 @@
 import Link from "next/link";
 import ConcentrationBars from "@/components/dashboard/ConcentrationBars";
 import EffortSection from "@/components/dashboard/EffortSection";
+import FavoriteFilters from "@/components/dashboard/FavoriteFilters";
+import FilterChecklist from "@/components/dashboard/FilterChecklist";
 import FilterSelect from "@/components/dashboard/FilterSelect";
 import KpiRow from "@/components/dashboard/KpiRow";
 import ProjectTable from "@/components/dashboard/ProjectTable";
 import TopProjects from "@/components/dashboard/TopProjects";
 import { formatHours, formatPercent, presets } from "@/lib/dashboard";
 import { formatDate } from "@/lib/imputation";
-import { getDashboard, OdooError, type DashboardData } from "@/lib/odoo";
+import { getDashboard, OdooError, selectedJobIds, type DashboardData } from "@/lib/odoo";
 import { requireEmployee } from "@/lib/session";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-type Params = { from?: string; to?: string; dept?: string; job?: string; emp?: string | string[] };
-type Filters = { departmentId: number | null; jobId: number | null };
+type Params = { from?: string; to?: string; dept?: string; job?: string | string[]; emp?: string | string[] };
+type Filters = { departmentId: number | null; jobIds: number[] };
 
-/** Query string del dashboard; sin departamento, puesto ni empleados = todos. */
-function dashboardHref(from: string, to: string, filters: Filters, employeeIds: number[]) {
-  const query = new URLSearchParams({ from, to });
+/** Filtros sin las fechas (departamento, puestos y empleados); vacío = todos. */
+function filterQuery(filters: Filters, employeeIds: number[]) {
+  const query = new URLSearchParams();
   if (filters.departmentId) query.set("dept", String(filters.departmentId));
-  if (filters.jobId) query.set("job", String(filters.jobId));
+  for (const id of filters.jobIds) query.append("job", String(id));
   for (const id of employeeIds) query.append("emp", String(id));
-  return `/dashboard?${query}`;
+  return query.toString();
+}
+
+/** Query string del dashboard; sin departamento, puestos ni empleados = todos. */
+function dashboardHref(from: string, to: string, filters: Filters, employeeIds: number[]) {
+  const rest = filterQuery(filters, employeeIds);
+  return `/dashboard?${new URLSearchParams({ from, to })}${rest ? `&${rest}` : ""}`;
 }
 
 /** Id positivo de un parámetro de la URL, o null. */
@@ -30,14 +38,19 @@ function idParam(value: string | undefined) {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** Ids positivos de un parámetro repetible de la URL. */
+function idsParam(value: string | string[] | undefined) {
+  return [value ?? []].flat().map(Number).filter((id) => Number.isInteger(id) && id > 0);
+}
+
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Params> }) {
-  const { session } = await requireEmployee();
+  const { session, employee } = await requireEmployee();
   const params = await searchParams;
   const ranges = presets();
   const yearRange = ranges[ranges.length - 1];
   const from = params.from && ISO_DATE.test(params.from) ? params.from : yearRange.from;
   const to = params.to && ISO_DATE.test(params.to) ? params.to : yearRange.to;
-  const requestedIds = [params.emp ?? []].flat().map(Number).filter((id) => Number.isInteger(id) && id > 0);
+  const requestedIds = idsParam(params.emp);
 
   let data: DashboardData | null = null;
   let error: string | null = null;
@@ -49,7 +62,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       to,
       requestedIds,
       idParam(params.dept),
-      idParam(params.job),
+      idsParam(params.job),
     );
   } catch (e) {
     if (!(e instanceof OdooError)) throw e;
@@ -60,9 +73,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const departmentId = data?.department_id ?? null;
   const departmentName = departments.find((department) => department.id === departmentId)?.name;
   const jobs = data?.jobs ?? [];
-  const jobId = data?.job_id ?? null;
-  const jobName = jobs.find((job) => job.id === jobId)?.name;
-  const filters = { departmentId, jobId };
+  const jobIds = selectedJobIds(data);
+  const jobNames = jobs.filter((job) => jobIds.includes(job.id)).map((job) => job.name);
+  const jobScope = jobNames.length <= 2 ? jobNames.join(", ") : `${jobNames.length} puestos`;
+  const filters = { departmentId, jobIds };
   const employees = data?.employees ?? [];
   const selectedIds = data?.employee_ids ?? [];
   const selectedNames = employees.filter((employee) => selectedIds.includes(employee.id)).map((employee) => employee.name);
@@ -73,7 +87,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     : selectedNames.length <= 3
       ? selectedNames.join(", ")
       : `${selectedNames.length} empleados`;
-  const scope = [departmentName, jobName, employeeScope].filter(Boolean).join(" · ");
+  const scope = [departmentName, jobScope, employeeScope].filter(Boolean).join(" · ");
   const projects = data?.projects ?? [];
   const total = data?.total_hours ?? 0;
   const topShare = projects.slice(0, 3).reduce((acc, project) => acc + project.hours, 0) / (total || 1);
@@ -100,7 +114,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           {(departments.length > 1 || departmentId) && (
             <FilterSelect label="Departamento" name="dept" options={departments} value={departmentId} resets={["job"]} />
           )}
-          {(jobs.length > 1 || jobId) && <FilterSelect label="Puesto de trabajo" name="job" options={jobs} value={jobId} />}
+          {(jobs.length > 1 || jobIds.length > 0) && (
+            <FilterChecklist label="Puesto de trabajo" name="job" options={jobs} value={jobIds} resets={["emp"]} />
+          )}
           {employees.length > 1 && (
             <details className="employee-filter">
               <summary>
@@ -140,6 +156,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </Link>
           ))}
         </nav>
+        <FavoriteFilters
+          storageKey={`dashboard-favorites:${employee.id}`}
+          from={from}
+          to={to}
+          filters={filterQuery(filters, selectedIds)}
+          preset={ranges.find((range) => range.from === from && range.to === to)?.label ?? null}
+        />
       </div>
 
       {error ? (
@@ -178,7 +201,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             to={to}
             employeeIds={selectedIds}
             departmentId={departmentId}
-            jobId={jobId}
+            jobIds={jobIds}
             employees={employees}
             departments={departments}
           />

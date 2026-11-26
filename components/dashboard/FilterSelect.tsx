@@ -24,8 +24,10 @@ export default function FilterSelect({ label, name, options, value, resets = [] 
           // Los empleados marcados y los filtros dependientes corresponden a la elección anterior
           form?.querySelectorAll<HTMLInputElement>('input[name="emp"]').forEach((input) => (input.checked = false));
           for (const reset of resets) {
-            const select = form?.elements.namedItem(reset);
-            if (select instanceof HTMLSelectElement) select.value = "";
+            form?.querySelectorAll(`[name="${reset}"]`).forEach((field) => {
+              if (field instanceof HTMLSelectElement) field.value = "";
+              if (field instanceof HTMLInputElement) field.checked = false;
+            });
           }
           form?.requestSubmit();
         }}
