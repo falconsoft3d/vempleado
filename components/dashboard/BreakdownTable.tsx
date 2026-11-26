@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import { formatHours, formatPercent, projectLabel } from "@/lib/dashboard";
+import { formatHours, formatPercent, formatWeighted, projectLabel, sumWeighted } from "@/lib/dashboard";
 import type { DashboardEmployee, DashboardProject, Named } from "@/lib/odoo";
 import type { Sheet } from "@/lib/xlsx";
 import type { Column } from "./ColumnPicker";
@@ -13,7 +13,9 @@ export type Group = {
   /** Valores de las columnas propias de la agrupación (ver Grouping.columns). */
   columns: (string | number | null)[];
   hours: number;
-  items: (Named & { hours: number })[];
+  /** Horas Total (ponderadas); null si el Odoo conectado no las envía. */
+  weighted_hours: number | null;
+  items: (Named & { hours: number; weighted_hours: number | null })[];
 };
 
 /** Cómo se muestra cada agrupación: encabezados de la tabla, del desplegable y del Excel. */
@@ -46,7 +48,8 @@ export const BY_DEPARTMENT: Grouping = {
 /** Columnas que se pueden ocultar (todas menos la primera). */
 export const groupingColumns = (grouping: Grouping): Column[] => [
   ...grouping.columns.map((column) => ({ key: column.header, label: column.header })),
-  { key: "hours", label: "Horas" },
+  { key: "hours", label: "Horas Netas" },
+  { key: "weighted_hours", label: "Horas Total" },
   { key: "share", label: "%" },
 ];
 
@@ -67,14 +70,24 @@ export function employeeGroups(projects: DashboardProject[], employees: Dashboar
         name: employee.name,
         columns: [(departmentId && departmentName.get(departmentId)) || NO_DEPARTMENT, jobs.get(employee.id) ?? null],
         hours: 0,
+        weighted_hours: null,
         items: [],
       };
       group.hours += employee.hours;
-      group.items.push({ id: project.id, name: projectLabel(project), hours: employee.hours });
+      group.items.push({
+        id: project.id,
+        name: projectLabel(project),
+        hours: employee.hours,
+        weighted_hours: employee.weighted_hours ?? null,
+      });
       groups.set(employee.id, group);
     }
   }
-  return byHours([...groups.values()]).map((group) => ({ ...group, items: byHours(group.items) }));
+  return byHours([...groups.values()]).map((group) => ({
+    ...group,
+    weighted_hours: sumWeighted(group.items),
+    items: byHours(group.items),
+  }));
 }
 
 /** Horas de cada departamento y su reparto por empleado (los sin departamento van juntos, id 0). */
@@ -89,13 +102,18 @@ export function departmentGroups(employeeRows: Group[], employees: DashboardEmpl
       name: departmentName.get(departmentId) ?? NO_DEPARTMENT,
       columns: [],
       hours: 0,
+      weighted_hours: null,
       items: [],
     };
     group.hours += row.hours;
-    group.items.push({ id: row.id, name: row.name, hours: row.hours });
+    group.items.push({ id: row.id, name: row.name, hours: row.hours, weighted_hours: row.weighted_hours });
     groups.set(departmentId, group);
   }
-  return byHours([...groups.values()]).map((group) => ({ ...group, columns: [group.items.length] }));
+  return byHours([...groups.values()]).map((group) => ({
+    ...group,
+    columns: [group.items.length],
+    weighted_hours: sumWeighted(group.items),
+  }));
 }
 
 const share = (hours: number, total: number) => Math.round((hours / (total || 1)) * 1000) / 10;
@@ -105,20 +123,32 @@ export function groupSheets(grouping: Grouping, groups: Group[], total: number):
   return [
     {
       name: grouping.title,
-      widths: [36, ...grouping.columns.map((column) => column.width), 10, 8],
+      widths: [36, ...grouping.columns.map((column) => column.width), 12, 12, 8],
       rows: [
-        [grouping.header, ...grouping.columns.map((column) => column.header), "Horas", "%"],
-        ...groups.map((group) => [group.name, ...group.columns, group.hours, share(group.hours, total)]),
-        ["Total", ...grouping.columns.map(() => ""), total, 100],
+        [grouping.header, ...grouping.columns.map((column) => column.header), "Horas Netas", "Horas Total", "%"],
+        ...groups.map((group) => [
+          group.name,
+          ...group.columns,
+          group.hours,
+          group.weighted_hours,
+          share(group.hours, total),
+        ]),
+        ["Total", ...grouping.columns.map(() => ""), total, sumWeighted(groups), 100],
       ],
     },
     {
       name: "Reparto",
-      widths: [36, 44, 10, 12],
+      widths: [36, 44, 12, 12, 12],
       rows: [
-        [grouping.header, grouping.itemHeader, "Horas", `% del ${grouping.header.toLowerCase()}`],
+        [grouping.header, grouping.itemHeader, "Horas Netas", "Horas Total", `% del ${grouping.header.toLowerCase()}`],
         ...groups.flatMap((group) =>
-          group.items.map((item) => [group.name, item.name, item.hours, share(item.hours, group.hours)]),
+          group.items.map((item) => [
+            group.name,
+            item.name,
+            item.hours,
+            item.weighted_hours,
+            share(item.hours, group.hours),
+          ]),
         ),
       ],
     },
@@ -155,7 +185,8 @@ export default function BreakdownTable({
                 {column.header}
               </th>
             ))}
-            {shows("hours") && <th className="num">Horas</th>}
+            {shows("hours") && <th className="num">Horas Netas</th>}
+            {shows("weighted_hours") && <th className="num">Horas Total</th>}
             {shows("share") && <th className="num">%</th>}
           </tr>
         </thead>
@@ -188,17 +219,27 @@ export default function BreakdownTable({
                     </td>
                   ))}
                   {shows("hours") && <td className="num">{formatHours(group.hours)}</td>}
+                  {shows("weighted_hours") && <td className="num">{formatWeighted(group.weighted_hours)}</td>}
                   {shows("share") && <td className="num">{formatPercent(group.hours / (total || 1))}</td>}
                 </tr>
                 {open && (
                   <tr className="detail-row">
-                    <td colSpan={columns.length + 1 + Number(shows("hours")) + Number(shows("share"))}>
+                    <td
+                      colSpan={
+                        columns.length +
+                        1 +
+                        Number(shows("hours")) +
+                        Number(shows("weighted_hours")) +
+                        Number(shows("share"))
+                      }
+                    >
                       <div className="table-wrap detail-wrap">
                         <table className="grid-table data-table">
                           <thead>
                             <tr>
                               <th>{grouping.itemHeader}</th>
-                              <th className="num">Horas</th>
+                              <th className="num">Horas Netas</th>
+                              <th className="num">Horas Total</th>
                               <th className="num">% del {grouping.header.toLowerCase()}</th>
                             </tr>
                           </thead>
@@ -207,6 +248,7 @@ export default function BreakdownTable({
                               <tr key={item.id}>
                                 <td>{item.name}</td>
                                 <td className="num">{formatHours(item.hours)}</td>
+                                <td className="num">{formatWeighted(item.weighted_hours)}</td>
                                 <td className="num">{formatPercent(item.hours / (group.hours || 1))}</td>
                               </tr>
                             ))}

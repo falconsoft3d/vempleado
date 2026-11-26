@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { formatHours, formatPercent } from "@/lib/dashboard";
+import { formatHours, formatPercent, formatWeighted, sumWeighted } from "@/lib/dashboard";
 import { formatDate } from "@/lib/imputation";
 import type { DashboardLine } from "@/lib/odoo";
 
@@ -10,7 +10,8 @@ export const yesNo = (value: boolean) => (value ? "Sí" : "");
 const LINE_HEADER = [
   "Fecha",
   "Tipo hora",
-  "Horas",
+  "Horas Netas",
+  "Horas Total",
   "Sitio Veolia",
   "Oportunidad CRM",
   "Plus Distancia",
@@ -32,7 +33,9 @@ export default function EmployeeLines({ lines }: { lines: DashboardLine[] }) {
       group.lines.push(line);
       byEmployee.set(line.employee, group);
     }
-    return [...byEmployee.values()].sort((a, b) => b.hours - a.hours);
+    return [...byEmployee.values()]
+      .map((group) => ({ ...group, weighted: sumWeighted(group.lines) }))
+      .sort((a, b) => b.hours - a.hours);
   }, [lines]);
   const total = groups.reduce((acc, group) => acc + group.hours, 0);
 
@@ -43,7 +46,8 @@ export default function EmployeeLines({ lines }: { lines: DashboardLine[] }) {
           <tr>
             <th>Empleado</th>
             <th className="num">Líneas</th>
-            <th className="num">Horas</th>
+            <th className="num">Horas Netas</th>
+            <th className="num">Horas Total</th>
             <th className="num">% de la obra</th>
           </tr>
         </thead>
@@ -72,17 +76,18 @@ export default function EmployeeLines({ lines }: { lines: DashboardLine[] }) {
                   </td>
                   <td className="num">{group.lines.length}</td>
                   <td className="num">{formatHours(group.hours)}</td>
+                  <td className="num">{formatWeighted(group.weighted)}</td>
                   <td className="num">{formatPercent(group.hours / (total || 1))}</td>
                 </tr>
                 {open && (
                   <tr className="detail-row">
-                    <td colSpan={4}>
+                    <td colSpan={5}>
                       <div className="table-wrap detail-wrap">
                         <table className="grid-table data-table">
                           <thead>
                             <tr>
                               {LINE_HEADER.map((title) => (
-                                <th key={title} className={title === "Horas" ? "num" : undefined}>
+                                <th key={title} className={title.startsWith("Horas") ? "num" : undefined}>
                                   {title}
                                 </th>
                               ))}
@@ -94,6 +99,7 @@ export default function EmployeeLines({ lines }: { lines: DashboardLine[] }) {
                                 <td>{formatDate(line.date)}</td>
                                 <td>{line.hour_type}</td>
                                 <td className="num">{formatHours(line.hours)}</td>
+                                <td className="num">{formatWeighted(line.weighted_hours)}</td>
                                 <td>{line.site ?? "—"}</td>
                                 <td>{line.opportunity ?? "—"}</td>
                                 <td>{yesNo(line.plus_distancia) || "—"}</td>

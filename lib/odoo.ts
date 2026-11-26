@@ -146,13 +146,16 @@ export type DashboardProject = {
   cost_center: string | null;
   client: string | null;
   hours: number;
+  /** Horas Total (ponderadas por tipo de hora, Plus Distancia y HS Nocturna); Odoo las envía desde esa versión. */
+  weighted_hours?: number;
   /** Horas de cada empleado en la obra, de mayor a menor. */
-  employees: (Named & { hours: number })[];
+  employees: (Named & { hours: number; weighted_hours?: number })[];
 };
 export type DashboardData = {
   date_from: string;
   date_to: string;
   total_hours: number;
+  total_weighted_hours?: number;
   projects: DashboardProject[];
   /** Empleados visibles: los del departamento filtrado o, sin filtro, todos los de la compañía. */
   employees: DashboardEmployee[];
@@ -187,6 +190,7 @@ export type DashboardLine = {
   employee: string;
   hour_type: string;
   hours: number;
+  weighted_hours?: number;
   site: string | null;
   opportunity: string | null;
   plus_distancia: boolean;

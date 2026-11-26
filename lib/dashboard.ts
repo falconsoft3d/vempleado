@@ -4,6 +4,19 @@ const hoursFormat = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 })
 const percentFormat = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 });
 
 export const formatHours = (hours: number) => hoursFormat.format(hours);
+/** Horas Total (ponderadas): "—" si el Odoo conectado todavía no las calcula. */
+export const formatWeighted = (hours: number | null | undefined) => (hours == null ? "—" : formatHours(hours));
+
+/** Suma de Horas Total, o null si alguna no vino de Odoo (versión sin horas ponderadas). */
+export function sumWeighted(items: { weighted_hours?: number | null }[]) {
+  let sum = 0;
+  for (const item of items) {
+    if (item.weighted_hours == null) return null;
+    sum += item.weighted_hours;
+  }
+  return Math.round(sum * 100) / 100;
+}
+
 export const formatPercent = (share: number) => `${percentFormat.format(share * 100)}%`;
 
 /** Ancho de una barra horizontal: la más larga deja lugar al texto con horas y % a su derecha. */

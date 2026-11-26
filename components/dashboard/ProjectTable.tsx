@@ -12,7 +12,7 @@ import BreakdownTable, {
 } from "@/components/dashboard/BreakdownTable";
 import ColumnPicker, { useHiddenColumns, type Column } from "@/components/dashboard/ColumnPicker";
 import EmployeeLines, { yesNo } from "@/components/dashboard/EmployeeLines";
-import { formatHours, formatPercent } from "@/lib/dashboard";
+import { formatHours, formatPercent, formatWeighted, sumWeighted } from "@/lib/dashboard";
 import { formatDate } from "@/lib/imputation";
 import type { DashboardEmployee, DashboardLine, DashboardProject, Named } from "@/lib/odoo";
 import { downloadXlsx, type Cell } from "@/lib/xlsx";
@@ -42,7 +42,8 @@ const COLUMNS: Record<View, { fixed: string; columns: Column[] }> = {
     columns: [
       { key: "client", label: "Cliente" },
       { key: "cost_center", label: "Centro de costos" },
-      { key: "hours", label: "Horas" },
+      { key: "hours", label: "Horas Netas" },
+      { key: "weighted_hours", label: "Horas Total" },
       { key: "share", label: "%" },
     ],
   },
@@ -54,7 +55,8 @@ const DETAIL_HEADER = [
   "Fecha",
   "Empleado",
   "Tipo hora",
-  "Horas",
+  "Horas Netas",
+  "Horas Total",
   "Sitio Veolia",
   "Oportunidad CRM",
   "Plus Distancia",
@@ -67,6 +69,7 @@ const detailRow = (line: DashboardLine): Cell[] => [
   line.employee,
   line.hour_type,
   line.hours,
+  line.weighted_hours ?? null,
   line.site,
   line.opportunity,
   yesNo(line.plus_distancia),
@@ -98,6 +101,7 @@ export default function ProjectTable(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, startLoading] = useTransition();
   const period = `${from}_${to}`;
+  const totalWeighted = useMemo(() => sumWeighted(projects), [projects]);
 
   // Al cambiar el filtro (fechas, departamento, puesto o empleados) el detalle cargado ya no vale
   const scope = `${period}|${departmentId ?? ""}|${jobIds.join(",")}|${employeeIds.join(",")}`;
@@ -135,18 +139,19 @@ export default function ProjectTable(props: Props) {
     downloadXlsx(`detalle-obras_${period}`, [
       {
         name: "Detalle por obra",
-        widths: [12, 40, 30, 20, 10, 8],
+        widths: [12, 40, 30, 20, 12, 12, 8],
         rows: [
-          ["Código", "Obra", "Cliente", "Centro de costos", "Horas", "%"],
+          ["Código", "Obra", "Cliente", "Centro de costos", "Horas Netas", "Horas Total", "%"],
           ...projects.map((project) => [
             project.code,
             project.name,
             project.client,
             project.cost_center,
             project.hours,
+            project.weighted_hours ?? null,
             Math.round((project.hours / total) * 1000) / 10,
           ]),
-          ["", "Total", "", "", total, 100],
+          ["", "Total", "", "", total, totalWeighted, 100],
         ],
       },
     ]);
@@ -157,7 +162,7 @@ export default function ProjectTable(props: Props) {
     downloadXlsx(`horas_${project.code}_${period}`, [
       {
         name: `${project.code} ${project.name}`,
-        widths: [12, 28, 14, 8, 28, 14, 12, 40, 24],
+        widths: [12, 28, 14, 12, 12, 28, 28, 12, 12, 40, 24],
         rows: [DETAIL_HEADER, ...projectLines.map(detailRow)],
       },
     ]);
@@ -218,7 +223,8 @@ export default function ProjectTable(props: Props) {
                   <th>Obra</th>
                   {shows("client") && <th>Cliente</th>}
                   {shows("cost_center") && <th>Centro de costos</th>}
-                  {shows("hours") && <th className="num">Horas</th>}
+                  {shows("hours") && <th className="num">Horas Netas</th>}
+                  {shows("weighted_hours") && <th className="num">Horas Total</th>}
                   {shows("share") && <th className="num">%</th>}
                 </tr>
               </thead>
@@ -249,6 +255,9 @@ export default function ProjectTable(props: Props) {
                         {shows("client") && <td>{project.client ?? "—"}</td>}
                         {shows("cost_center") && <td>{project.cost_center ?? "—"}</td>}
                         {shows("hours") && <td className="num">{formatHours(project.hours)}</td>}
+                        {shows("weighted_hours") && (
+                          <td className="num">{formatWeighted(project.weighted_hours)}</td>
+                        )}
                         {shows("share") && <td className="num">{formatPercent(project.hours / total)}</td>}
                       </tr>
                       {open && (
@@ -263,7 +272,9 @@ export default function ProjectTable(props: Props) {
                                 <div className="detail-head">
                                   <span className="muted small">
                                     {projectLines.length} líneas ·{" "}
-                                    {formatHours(projectLines.reduce((acc, line) => acc + line.hours, 0))} h
+                                    {formatHours(projectLines.reduce((acc, line) => acc + line.hours, 0))} h netas
+                                    {sumWeighted(projectLines) != null &&
+                                      ` · ${formatHours(sumWeighted(projectLines) ?? 0)} h total`}
                                   </span>
                                   <button
                                     type="button"
