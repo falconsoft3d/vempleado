@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { loadImputationAction, saveImputationAction } from "@/app/actions";
 import {
   buildGrid,
@@ -189,14 +189,28 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
     });
   }
 
+  // Alto real de la barra de herramientas fija: la cabecera de la tabla se pega justo debajo
+  const sectionRef = useRef<HTMLElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const section = sectionRef.current;
+    const toolbar = toolbarRef.current;
+    if (!section || !toolbar) return;
+    const update = () => section.style.setProperty("--grid-toolbar-h", `${toolbar.offsetHeight}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(toolbar);
+    return () => observer.disconnect();
+  }, []);
+
   function total(employeeRows: GridRow[], typeId: number) {
     const sum = employeeRows.reduce((acc, row) => acc + (Number(row.hours[typeId]) || 0), 0);
     return Number.isInteger(sum) ? String(sum) : sum.toFixed(2);
   }
 
   return (
-    <section className="card">
-      <div className="grid-toolbar">
+    <section className="card" ref={sectionRef}>
+      <div className="grid-toolbar" ref={toolbarRef}>
         <button type="button" className="btn btn-secondary" onClick={onBack} disabled={pending}>
           ← Volver
         </button>
