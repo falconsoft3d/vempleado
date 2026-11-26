@@ -12,7 +12,14 @@ import BreakdownTable, {
 } from "@/components/dashboard/BreakdownTable";
 import ColumnPicker, { useHiddenColumns, type Column } from "@/components/dashboard/ColumnPicker";
 import EmployeeLines, { yesNo } from "@/components/dashboard/EmployeeLines";
-import { formatHours, formatPercent, formatWeighted, sumWeighted } from "@/lib/dashboard";
+import {
+  formatHours,
+  formatPercent,
+  formatWeighted,
+  OVERTIME_COLUMNS,
+  sumOptional,
+  sumWeighted,
+} from "@/lib/dashboard";
 import { formatDate } from "@/lib/imputation";
 import type { DashboardEmployee, DashboardLine, DashboardProject, Named } from "@/lib/odoo";
 import { downloadXlsx, type Cell } from "@/lib/xlsx";
@@ -43,6 +50,7 @@ const COLUMNS: Record<View, { fixed: string; columns: Column[] }> = {
       { key: "client", label: "Cliente" },
       { key: "cost_center", label: "Centro de costos" },
       { key: "hours", label: "Horas Netas" },
+      ...OVERTIME_COLUMNS,
       { key: "weighted_hours", label: "Horas Total" },
       { key: "share", label: "%" },
     ],
@@ -139,19 +147,38 @@ export default function ProjectTable(props: Props) {
     downloadXlsx(`detalle-obras_${period}`, [
       {
         name: "Detalle por obra",
-        widths: [12, 40, 30, 20, 12, 12, 8],
+        widths: [12, 40, 30, 20, 12, 12, 12, 12, 8],
         rows: [
-          ["Código", "Obra", "Cliente", "Centro de costos", "Horas Netas", "Horas Total", "%"],
+          [
+            "Código",
+            "Obra",
+            "Cliente",
+            "Centro de costos",
+            "Horas Netas",
+            ...OVERTIME_COLUMNS.map((column) => column.label),
+            "Horas Total",
+            "%",
+          ],
           ...projects.map((project) => [
             project.code,
             project.name,
             project.client,
             project.cost_center,
             project.hours,
+            ...OVERTIME_COLUMNS.map((column) => project[column.key] ?? null),
             project.weighted_hours ?? null,
             Math.round((project.hours / total) * 1000) / 10,
           ]),
-          ["", "Total", "", "", total, totalWeighted, 100],
+          [
+            "",
+            "Total",
+            "",
+            "",
+            total,
+            ...OVERTIME_COLUMNS.map((column) => sumOptional(projects, column.key)),
+            totalWeighted,
+            100,
+          ],
         ],
       },
     ]);
@@ -224,6 +251,11 @@ export default function ProjectTable(props: Props) {
                   {shows("client") && <th>Cliente</th>}
                   {shows("cost_center") && <th>Centro de costos</th>}
                   {shows("hours") && <th className="num">Horas Netas</th>}
+                  {OVERTIME_COLUMNS.filter((column) => shows(column.key)).map((column) => (
+                    <th key={column.key} className="num">
+                      {column.label}
+                    </th>
+                  ))}
                   {shows("weighted_hours") && <th className="num">Horas Total</th>}
                   {shows("share") && <th className="num">%</th>}
                 </tr>
@@ -255,6 +287,11 @@ export default function ProjectTable(props: Props) {
                         {shows("client") && <td>{project.client ?? "—"}</td>}
                         {shows("cost_center") && <td>{project.cost_center ?? "—"}</td>}
                         {shows("hours") && <td className="num">{formatHours(project.hours)}</td>}
+                        {OVERTIME_COLUMNS.filter((column) => shows(column.key)).map((column) => (
+                          <td key={column.key} className="num">
+                            {formatWeighted(project[column.key])}
+                          </td>
+                        ))}
                         {shows("weighted_hours") && (
                           <td className="num">{formatWeighted(project.weighted_hours)}</td>
                         )}

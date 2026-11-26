@@ -7,15 +7,26 @@ export const formatHours = (hours: number) => hoursFormat.format(hours);
 /** Horas Total (ponderadas): "—" si el Odoo conectado todavía no las calcula. */
 export const formatWeighted = (hours: number | null | undefined) => (hours == null ? "—" : formatHours(hours));
 
-/** Suma de Horas Total, o null si alguna no vino de Odoo (versión sin horas ponderadas). */
-export function sumWeighted(items: { weighted_hours?: number | null }[]) {
+/** Columnas de horas extra (netas) que van después de Horas Netas en las tablas del detalle. */
+export const OVERTIME_COLUMNS = [
+  { key: "hours_50", label: "Horas al 50%" },
+  { key: "hours_100", label: "Horas al 100%" },
+] as const;
+export type OptionalHours = "weighted_hours" | (typeof OVERTIME_COLUMNS)[number]["key"];
+
+/** Suma de una columna de horas opcional, o null si a alguna fila no se la mandó Odoo (versión anterior). */
+export function sumOptional(items: Partial<Record<OptionalHours, number | null>>[], key: OptionalHours) {
   let sum = 0;
   for (const item of items) {
-    if (item.weighted_hours == null) return null;
-    sum += item.weighted_hours;
+    const value = item[key];
+    if (value == null) return null;
+    sum += value;
   }
   return Math.round(sum * 100) / 100;
 }
+
+/** Suma de Horas Total, o null si alguna no vino de Odoo (versión sin horas ponderadas). */
+export const sumWeighted = (items: { weighted_hours?: number | null }[]) => sumOptional(items, "weighted_hours");
 
 export const formatPercent = (share: number) => `${percentFormat.format(share * 100)}%`;
 
