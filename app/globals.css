@@ -398,6 +398,7 @@ button.preset { font: inherit; font-size: 0.85rem; cursor: pointer; color: inher
 .treemap-tile.clickable { cursor: pointer; }
 .chart-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .chart-actions { display: flex; align-items: center; gap: 0.5rem; }
+.detail-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
 
 /* Detalle por obra: filas desplegables */
 .project-row { cursor: pointer; }

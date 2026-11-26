@@ -7,6 +7,7 @@ import BreakdownTable, {
   BY_EMPLOYEE,
   departmentGroups,
   employeeGroups,
+  employeesWithoutHours,
   groupingColumns,
   groupSheets,
 } from "@/components/dashboard/BreakdownTable";
@@ -37,6 +38,8 @@ type Props = {
 };
 
 type View = "project" | "employee" | "department";
+/** Filtro rápido del detalle por empleado. */
+type EmployeeFilter = "all" | "below" | "none";
 const VIEWS: { key: View; label: string }[] = [
   { key: "project", label: "Por obra" },
   { key: "employee", label: "Por empleado" },
@@ -55,8 +58,14 @@ const COLUMNS: Record<View, { fixed: string; columns: Column[] }> = {
       { key: "share", label: "%" },
     ],
   },
-  employee: { fixed: BY_EMPLOYEE.header, columns: groupingColumns(BY_EMPLOYEE) },
-  department: { fixed: BY_DEPARTMENT.header, columns: groupingColumns(BY_DEPARTMENT) },
+  employee: {
+    fixed: BY_EMPLOYEE.header,
+    columns: groupingColumns(BY_EMPLOYEE),
+  },
+  department: {
+    fixed: BY_DEPARTMENT.header,
+    columns: groupingColumns(BY_DEPARTMENT),
+  },
 };
 
 const DETAIL_HEADER = [
@@ -100,6 +109,21 @@ export default function ProjectTable(props: Props) {
     () => employeeGroups(projects, employees, departments),
     [projects, employees, departments],
   );
+  const [employeeFilter, setEmployeeFilter] = useState<EmployeeFilter>("all");
+  // Promedio de horas netas entre los empleados que cargaron horas en el intervalo
+  const average = byEmployee.length ? byEmployee.reduce((acc, group) => acc + group.hours, 0) / byEmployee.length : 0;
+  const belowAverage = useMemo(() => byEmployee.filter((group) => group.hours < average), [byEmployee, average]);
+  const withoutHours = useMemo(
+    () => employeesWithoutHours(byEmployee, employees, departments, employeeIds),
+    [byEmployee, employees, departments, employeeIds],
+  );
+  const employeeRows =
+    employeeFilter === "below" ? belowAverage : employeeFilter === "none" ? withoutHours : byEmployee;
+  const employeeFilters: { key: EmployeeFilter; label: string }[] = [
+    { key: "all", label: `Con horas (${byEmployee.length})` },
+    { key: "below", label: `Debajo del promedio (${belowAverage.length})` },
+    { key: "none", label: `Sin horas cargadas (${withoutHours.length})` },
+  ];
   const byDepartment = useMemo(
     () => departmentGroups(byEmployee, employees, departments),
     [byEmployee, employees, departments],
@@ -140,7 +164,10 @@ export default function ProjectTable(props: Props) {
 
   function exportView() {
     if (view === "employee")
-      return downloadXlsx(`detalle-empleados_${period}`, groupSheets(BY_EMPLOYEE, byEmployee, total));
+      return downloadXlsx(
+        `detalle-empleados${employeeFilter === "below" ? "-debajo-promedio" : employeeFilter === "none" ? "-sin-horas" : ""}_${period}`,
+        groupSheets(BY_EMPLOYEE, employeeRows, total),
+      );
     if (view === "department") {
       return downloadXlsx(`detalle-departamentos_${period}`, groupSheets(BY_DEPARTMENT, byDepartment, total));
     }
@@ -229,8 +256,37 @@ export default function ProjectTable(props: Props) {
       </div>
       {view === "employee" ? (
         <>
-          <p className="muted small">{BY_EMPLOYEE.hint}</p>
-          <BreakdownTable grouping={BY_EMPLOYEE} groups={byEmployee} total={total} hidden={hidden} />
+          <div className="detail-filters">
+            <p className="muted small">{BY_EMPLOYEE.hint}</p>
+            <div className="presets" role="group" aria-label="Filtrar empleados">
+              {employeeFilters.map((option) => (
+                <button
+                  key={option.key}
+                  type="button"
+                  className={employeeFilter === option.key ? "preset active" : "preset"}
+                  aria-pressed={employeeFilter === option.key}
+                  onClick={() => setEmployeeFilter(option.key)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {employeeFilter === "below" && (
+            <p className="muted small">
+              Promedio: {formatHours(average)} h netas por empleado (entre los {byEmployee.length} que cargaron horas).
+            </p>
+          )}
+          {employeeFilter === "none" && (
+            <p className="muted small">Empleados del filtro actual sin horas imputadas a obras en el intervalo.</p>
+          )}
+          {employeeRows.length ? (
+            <BreakdownTable grouping={BY_EMPLOYEE} groups={employeeRows} total={total} hidden={hidden} />
+          ) : (
+            <p className="alert alert-info">
+              {employeeFilter === "none" ? "Todos los empleados cargaron horas." : "No hay empleados en este filtro."}
+            </p>
+          )}
         </>
       ) : view === "department" ? (
         <>
@@ -292,9 +348,7 @@ export default function ProjectTable(props: Props) {
                             {formatWeighted(project[column.key])}
                           </td>
                         ))}
-                        {shows("weighted_hours") && (
-                          <td className="num">{formatWeighted(project.weighted_hours)}</td>
-                        )}
+                        {shows("weighted_hours") && <td className="num">{formatWeighted(project.weighted_hours)}</td>}
                         {shows("share") && <td className="num">{formatPercent(project.hours / total)}</td>}
                       </tr>
                       {open && (

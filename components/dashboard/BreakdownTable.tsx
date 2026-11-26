@@ -26,7 +26,12 @@ export type Group = {
   /** Horas netas al 50% y al 100%; null si el Odoo conectado no las envía. */
   hours_50: number | null;
   hours_100: number | null;
-  items: (Named & { hours: number; weighted_hours: number | null; hours_50: number | null; hours_100: number | null })[];
+  items: (Named & {
+    hours: number;
+    weighted_hours: number | null;
+    hours_50: number | null;
+    hours_100: number | null;
+  })[];
 };
 
 /** Cómo se muestra cada agrupación: encabezados de la tabla, del desplegable y del Excel. */
@@ -58,7 +63,10 @@ export const BY_DEPARTMENT: Grouping = {
 
 /** Columnas que se pueden ocultar (todas menos la primera). */
 export const groupingColumns = (grouping: Grouping): Column[] => [
-  ...grouping.columns.map((column) => ({ key: column.header, label: column.header })),
+  ...grouping.columns.map((column) => ({
+    key: column.header,
+    label: column.header,
+  })),
   { key: "hours", label: "Horas Netas" },
   ...OVERTIME_COLUMNS,
   { key: "weighted_hours", label: "Horas Total" },
@@ -74,8 +82,39 @@ const optionalSums = (items: Group["items"]) => ({
   hours_100: sumOptional(items, "hours_100"),
 });
 const overtimeHeaders = OVERTIME_COLUMNS.map((column) => column.label);
-const overtimeValues = (row: Pick<Group, "hours_50" | "hours_100">) => OVERTIME_COLUMNS.map((column) => row[column.key]);
+const overtimeValues = (row: Pick<Group, "hours_50" | "hours_100">) =>
+  OVERTIME_COLUMNS.map((column) => row[column.key]);
 const byHours = <T extends { hours: number }>(items: T[]) => items.sort((a, b) => b.hours - a.hours);
+
+/**
+ * Empleados sin horas en el intervalo: los visibles con el filtro actual (o solo los marcados en «Empleados»)
+ * que no aparecen en el detalle por empleado.
+ */
+export function employeesWithoutHours(
+  withHours: Group[],
+  employees: DashboardEmployee[],
+  departments: Named[],
+  employeeIds: number[],
+): Group[] {
+  const departmentName = new Map(departments.map((department) => [department.id, department.name]));
+  const loaded = new Set(withHours.map((group) => group.id));
+  return employees
+    .filter((employee) => !loaded.has(employee.id) && (!employeeIds.length || employeeIds.includes(employee.id)))
+    .map((employee) => ({
+      id: employee.id,
+      name: employee.name,
+      columns: [
+        (employee.department_id && departmentName.get(employee.department_id)) || NO_DEPARTMENT,
+        employee.job ?? null,
+      ],
+      hours: 0,
+      weighted_hours: 0,
+      hours_50: 0,
+      hours_100: 0,
+      items: [],
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
+}
 
 /** Horas de cada empleado y su reparto por obra, de mayor a menor. */
 export function employeeGroups(projects: DashboardProject[], employees: DashboardEmployee[], departments: Named[]) {
@@ -302,38 +341,42 @@ export default function BreakdownTable({
                         Number(shows("share"))
                       }
                     >
-                      <div className="table-wrap detail-wrap">
-                        <table className="grid-table data-table">
-                          <thead>
-                            <tr>
-                              <th>{grouping.itemHeader}</th>
-                              <th className="num">Horas Netas</th>
-                              {OVERTIME_COLUMNS.map((column) => (
-                                <th key={column.key} className="num">
-                                  {column.label}
-                                </th>
-                              ))}
-                              <th className="num">Horas Total</th>
-                              <th className="num">% del {grouping.header.toLowerCase()}</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {group.items.map((item) => (
-                              <tr key={item.id}>
-                                <td>{item.name}</td>
-                                <td className="num">{formatHours(item.hours)}</td>
+                      {!group.items.length ? (
+                        <p className="muted small">Sin horas cargadas en el intervalo.</p>
+                      ) : (
+                        <div className="table-wrap detail-wrap">
+                          <table className="grid-table data-table">
+                            <thead>
+                              <tr>
+                                <th>{grouping.itemHeader}</th>
+                                <th className="num">Horas Netas</th>
                                 {OVERTIME_COLUMNS.map((column) => (
-                                  <td key={column.key} className="num">
-                                    {formatWeighted(item[column.key])}
-                                  </td>
+                                  <th key={column.key} className="num">
+                                    {column.label}
+                                  </th>
                                 ))}
-                                <td className="num">{formatWeighted(item.weighted_hours)}</td>
-                                <td className="num">{formatPercent(item.hours / (group.hours || 1))}</td>
+                                <th className="num">Horas Total</th>
+                                <th className="num">% del {grouping.header.toLowerCase()}</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                            </thead>
+                            <tbody>
+                              {group.items.map((item) => (
+                                <tr key={item.id}>
+                                  <td>{item.name}</td>
+                                  <td className="num">{formatHours(item.hours)}</td>
+                                  {OVERTIME_COLUMNS.map((column) => (
+                                    <td key={column.key} className="num">
+                                      {formatWeighted(item[column.key])}
+                                    </td>
+                                  ))}
+                                  <td className="num">{formatWeighted(item.weighted_hours)}</td>
+                                  <td className="num">{formatPercent(item.hours / (group.hours || 1))}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 )}
