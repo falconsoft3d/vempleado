@@ -16,10 +16,13 @@ import EmployeeLines, { yesNo } from "@/components/dashboard/EmployeeLines";
 import {
   formatHours,
   formatPercent,
+  formatTick,
   formatWeighted,
   OVERTIME_COLUMNS,
+  PLUS_COLUMN,
   sumOptional,
   sumWeighted,
+  tickCell,
 } from "@/lib/dashboard";
 import { formatDate } from "@/lib/imputation";
 import type { DashboardEmployee, DashboardLine, DashboardProject, Named } from "@/lib/odoo";
@@ -52,7 +55,8 @@ const COLUMNS: Record<View, { fixed: string; columns: Column[] }> = {
     columns: [
       { key: "client", label: "Cliente" },
       { key: "cost_center", label: "Centro de costos" },
-      { key: "hours", label: "Horas Netas" },
+      PLUS_COLUMN,
+      { key: "hours", label: "Horas Presencia" },
       ...OVERTIME_COLUMNS,
       { key: "weighted_hours", label: "Horas Total" },
       { key: "share", label: "%" },
@@ -72,7 +76,7 @@ const DETAIL_HEADER = [
   "Fecha",
   "Empleado",
   "Tipo hora",
-  "Horas Netas",
+  "Horas Presencia",
   "Horas Total",
   "Sitio Veolia",
   "Oportunidad CRM",
@@ -110,7 +114,7 @@ export default function ProjectTable(props: Props) {
     [projects, employees, departments],
   );
   const [employeeFilter, setEmployeeFilter] = useState<EmployeeFilter>("all");
-  // Promedio de horas netas entre los empleados que cargaron horas en el intervalo
+  // Promedio de horas de presencia entre los empleados que cargaron horas en el intervalo
   const average = byEmployee.length ? byEmployee.reduce((acc, group) => acc + group.hours, 0) / byEmployee.length : 0;
   const belowAverage = useMemo(() => byEmployee.filter((group) => group.hours < average), [byEmployee, average]);
   const withoutHours = useMemo(
@@ -174,14 +178,15 @@ export default function ProjectTable(props: Props) {
     downloadXlsx(`detalle-obras_${period}`, [
       {
         name: "Detalle por obra",
-        widths: [12, 40, 30, 20, 12, 12, 12, 12, 8],
+        widths: [12, 40, 30, 20, 8, 12, 12, 12, 12, 8],
         rows: [
           [
             "Código",
             "Obra",
             "Cliente",
             "Centro de costos",
-            "Horas Netas",
+            PLUS_COLUMN.label,
+            "Horas Presencia",
             ...OVERTIME_COLUMNS.map((column) => column.label),
             "Horas Total",
             "%",
@@ -191,6 +196,7 @@ export default function ProjectTable(props: Props) {
             project.name,
             project.client,
             project.cost_center,
+            tickCell(project.plus_distancia),
             project.hours,
             ...OVERTIME_COLUMNS.map((column) => project[column.key] ?? null),
             project.weighted_hours ?? null,
@@ -199,6 +205,7 @@ export default function ProjectTable(props: Props) {
           [
             "",
             "Total",
+            "",
             "",
             "",
             total,
@@ -274,7 +281,7 @@ export default function ProjectTable(props: Props) {
           </div>
           {employeeFilter === "below" && (
             <p className="muted small">
-              Promedio: {formatHours(average)} h netas por empleado (entre los {byEmployee.length} que cargaron horas).
+              Promedio: {formatHours(average)} h presencia por empleado (entre los {byEmployee.length} que cargaron horas).
             </p>
           )}
           {employeeFilter === "none" && (
@@ -306,7 +313,8 @@ export default function ProjectTable(props: Props) {
                   <th>Obra</th>
                   {shows("client") && <th>Cliente</th>}
                   {shows("cost_center") && <th>Centro de costos</th>}
-                  {shows("hours") && <th className="num">Horas Netas</th>}
+                  {shows(PLUS_COLUMN.key) && <th className="num">{PLUS_COLUMN.label}</th>}
+                  {shows("hours") && <th className="num">Horas Presencia</th>}
                   {OVERTIME_COLUMNS.filter((column) => shows(column.key)).map((column) => (
                     <th key={column.key} className="num">
                       {column.label}
@@ -342,6 +350,11 @@ export default function ProjectTable(props: Props) {
                         </td>
                         {shows("client") && <td>{project.client ?? "—"}</td>}
                         {shows("cost_center") && <td>{project.cost_center ?? "—"}</td>}
+                        {shows(PLUS_COLUMN.key) && (
+                          <td className="num" aria-label={project.plus_distancia ? "Con Plus Distancia" : undefined}>
+                            {formatTick(project.plus_distancia)}
+                          </td>
+                        )}
                         {shows("hours") && <td className="num">{formatHours(project.hours)}</td>}
                         {OVERTIME_COLUMNS.filter((column) => shows(column.key)).map((column) => (
                           <td key={column.key} className="num">
@@ -363,7 +376,7 @@ export default function ProjectTable(props: Props) {
                                 <div className="detail-head">
                                   <span className="muted small">
                                     {projectLines.length} líneas ·{" "}
-                                    {formatHours(projectLines.reduce((acc, line) => acc + line.hours, 0))} h netas
+                                    {formatHours(projectLines.reduce((acc, line) => acc + line.hours, 0))} h presencia
                                     {sumWeighted(projectLines) != null &&
                                       ` · ${formatHours(sumWeighted(projectLines) ?? 0)} h total`}
                                   </span>

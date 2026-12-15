@@ -190,7 +190,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
           <section className="card chart-card">
             <h2>Concentración del esfuerzo por centro de costos</h2>
-            <p className="muted small">Distribución de las {formatHours(total)} horas netas de ejecución en obras clave.</p>
+            <p className="muted small">Distribución de las {formatHours(total)} horas de presencia en obras clave.</p>
             <ConcentrationBars projects={projects} total={total} />
           </section>
 

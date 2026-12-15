@@ -5,16 +5,18 @@ import { loadImputationAction, saveImputationAction } from "@/app/actions";
 import {
   buildGrid,
   formatDate,
+  newSubrow,
   rowHasHours,
   toImputationRows,
   WEEKDAYS,
+  zeroHourType,
   type Filter,
   type Grid,
   type GridRow,
 } from "@/lib/imputation";
 import type { ImputationOptions, Named } from "@/lib/odoo";
 
-// Columnas ocultas: ids de tipos de hora y claves de las columnas fijas (FLAGS y "note")
+// Columnas ocultas: ids de tipos de hora y claves de las columnas fijas (FLAGS, "note" y "multi")
 const HIDDEN_COLUMNS_KEY = "vempleado.hiddenHourTypes";
 
 /** Marcas del día (booleanos en Odoo), después de los tipos de hora. */
@@ -46,6 +48,8 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
   const columns = options.hour_types.filter((type) => !hidden.includes(type.id));
   const flags = FLAGS.filter((flag) => !hidden.includes(flag.key));
   const showNote = !hidden.includes("note");
+  const showMulti = !hidden.includes("multi");
+  const zeroType = zeroHourType(options.hour_types);
 
   // El supervisor y los integrantes de los grupos que supervisa
   const allEmployees = useMemo(() => {
@@ -55,7 +59,8 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
   }, [options]);
   const visibleEmployees = view === "all" ? loaded : loaded.filter((employee) => String(employee.id) === view);
   const visibleIds = new Set(visibleEmployees.map((employee) => employee.id));
-  const visibleRows = rows.filter((row) => visibleIds.has(row.employeeId));
+  // Los selectores de la cabecera no tocan los días Multi-Proyectos (cada fila lleva su proyecto)
+  const visibleRows = rows.filter((row) => visibleIds.has(row.employeeId) && !row.multi);
   const commonProject = visibleRows.every((row) => row.projectId === visibleRows[0]?.projectId)
     ? visibleRows[0]?.projectId ?? null
     : null;
@@ -69,6 +74,16 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
     projects.some((project) => project.id === projectId && project.site_required);
   const opportunityRequired = (projectId: number | null) =>
     projects.some((project) => project.id === projectId && project.opportunity_required);
+  const zeroHours = (projectId: number | null) =>
+    projects.some((project) => project.id === projectId && project.zero_hours);
+  /** La fila graba al menos una línea: tiene horas, o es una ausencia (se registra con 0 horas). */
+  const hasLine = (row: GridRow) => rowHasHours(row) || zeroHours(row.projectId);
+
+  /** Cambia el proyecto de una fila; al elegir una ausencia sus horas pasan a 0. */
+  function withProject(row: GridRow, projectId: number | null): GridRow {
+    if (!zeroHours(projectId)) return { ...row, projectId };
+    return { ...row, projectId, hours: zeroType ? { [zeroType.id]: "0" } : {} };
+  }
 
   useEffect(() => {
     try {
@@ -92,9 +107,14 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
     setStatus({});
   }
 
-  /** El proyecto elegido en la cabecera se aplica a todas las líneas visibles. */
+  /** El proyecto elegido en la cabecera se aplica a todas las líneas visibles (las ausencias, solo a días hábiles). */
   function setProjectForAll(projectId: number | null) {
-    setRows((previous) => previous.map((row) => (visibleIds.has(row.employeeId) ? { ...row, projectId } : row)));
+    const absence = zeroHours(projectId);
+    setRows((previous) =>
+      previous.map((row) =>
+        visibleIds.has(row.employeeId) && !row.multi && !(absence && row.nonWorking) ? withProject(row, projectId) : row,
+      ),
+    );
     setInvalid(new Set());
     setStatus({});
   }
@@ -102,7 +122,9 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
   /** El sitio elegido en la cabecera se aplica a las líneas visibles cuyo proyecto lo pide. */
   function setSiteForAll(siteId: number | null) {
     setRows((previous) =>
-      previous.map((row) => (visibleIds.has(row.employeeId) && siteRequired(row.projectId) ? { ...row, siteId } : row)),
+      previous.map((row) =>
+        visibleIds.has(row.employeeId) && !row.multi && siteRequired(row.projectId) ? { ...row, siteId } : row,
+      ),
     );
     setInvalid(new Set());
     setStatus({});
@@ -112,7 +134,9 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
   function setOpportunityForAll(opportunityId: number | null) {
     setRows((previous) =>
       previous.map((row) =>
-        visibleIds.has(row.employeeId) && opportunityRequired(row.projectId) ? { ...row, opportunityId } : row,
+        visibleIds.has(row.employeeId) && !row.multi && opportunityRequired(row.projectId)
+          ? { ...row, opportunityId }
+          : row,
       ),
     );
     setInvalid(new Set());
@@ -145,23 +169,76 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
   function setHours(key: string, typeId: number, value: string) {
     update(key, (row) => ({
       ...row,
-      // Al cargar horas en un día sin proyecto (ej. sábado) se propone el preferido
-      projectId: row.projectId ?? (Number(value) > 0 ? grid.defaultProjectId : null),
+      // Al cargar horas en un día sin proyecto (ej. sábado) se propone el preferido; en las subfilas, no
+      projectId: row.projectId ?? (!row.sub && Number(value) > 0 ? grid.defaultProjectId : null),
       hours: { ...row.hours, [typeId]: value },
     }));
   }
 
+  const sameDay = (a: GridRow, b: GridRow) => a.employeeId === b.employeeId && a.date === b.date;
+
+  /** Agrega una subfila al final del día de la fila dada (y marca el día como Multi-Proyectos). */
+  function addSubrow(row: GridRow) {
+    setRows((previous) => {
+      const last = previous.findLastIndex((candidate) => sameDay(candidate, row));
+      const next = previous.map((candidate) => (sameDay(candidate, row) ? { ...candidate, multi: true } : candidate));
+      next.splice(last + 1, 0, newSubrow(row));
+      return next;
+    });
+    setStatus({});
+  }
+
+  /** Tilde Multi-Proyectos de la fila principal: al marcarlo crea una subfila; al desmarcarlo quita las subfilas. */
+  function toggleMulti(row: GridRow, checked: boolean) {
+    if (checked) {
+      addSubrow(row);
+      return;
+    }
+    const subrows = rows.filter((candidate) => sameDay(candidate, row) && candidate.sub);
+    const filled = subrows.filter((candidate) => candidate.projectId || rowHasHours(candidate) || candidate.note.trim());
+    if (filled.length && !window.confirm(`Se quitarán las ${subrows.length} subfila(s) del ${formatDate(row.date)}.`)) return;
+    setRows((previous) =>
+      previous
+        .filter((candidate) => !(sameDay(candidate, row) && candidate.sub))
+        .map((candidate) => (candidate.key === row.key ? { ...candidate, multi: false } : candidate)),
+    );
+    setInvalid(new Set());
+    setStatus({});
+  }
+
+  /** Quita una subfila; si era la última, el día deja de ser Multi-Proyectos. */
+  function removeSubrow(row: GridRow) {
+    setRows((previous) => {
+      const next = previous.filter((candidate) => candidate.key !== row.key);
+      const left = next.some((candidate) => sameDay(candidate, row) && candidate.sub);
+      return left ? next : next.map((candidate) => (sameDay(candidate, row) ? { ...candidate, multi: false } : candidate));
+    });
+    setStatus({});
+  }
+
   function save() {
     const missing = rows.filter((row) => rowHasHours(row) && !row.projectId);
-    const missingSite = rows.filter((row) => rowHasHours(row) && siteRequired(row.projectId) && !row.siteId);
+    const missingSite = rows.filter((row) => hasLine(row) && siteRequired(row.projectId) && !row.siteId);
     const missingOpportunity = rows.filter(
-      (row) => rowHasHours(row) && opportunityRequired(row.projectId) && !row.opportunityId,
+      (row) => hasLine(row) && opportunityRequired(row.projectId) && !row.opportunityId,
     );
-    // Las marcas y notas se graban en las líneas de horas: sin horas no hay dónde guardarlas
+    // Las marcas y notas se graban en las líneas de horas: sin horas (ni ausencia) no hay dónde guardarlas
     const unflaggable = rows.filter(
-      (row) => (row.plusDistancia || row.hsNocturna || row.note.trim()) && !rowHasHours(row),
+      (row) => (row.plusDistancia || row.hsNocturna || row.note.trim()) && !hasLine(row),
     );
-    const wrong = missing.length
+    // Un día no puede pasar de 24 horas sumando todas sus filas (Multi-Proyectos)
+    const dayHours = new Map<string, number>();
+    for (const row of rows) {
+      const day = `${row.employeeId}|${row.date}`;
+      const hours = options.hour_types
+        .filter((type) => type.input === "hours")
+        .reduce((acc, type) => acc + (Number(row.hours[type.id]) || 0), 0);
+      dayHours.set(day, (dayHours.get(day) ?? 0) + hours);
+    }
+    const overflow = rows.filter((row) => (dayHours.get(`${row.employeeId}|${row.date}`) ?? 0) > 24);
+    const wrong = overflow.length
+      ? overflow
+      : missing.length
       ? missing
       : missingSite.length
       ? missingSite
@@ -172,7 +249,9 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
     if (wrong.length) {
       if (!wrong.some((row) => visibleIds.has(row.employeeId))) setView(String(wrong[0].employeeId));
       setStatus({
-        error: missing.length
+        error: overflow.length
+          ? `Hay días que superan las 24 horas sumando sus filas (${formatDate(overflow[0].date)}).`
+          : missing.length
           ? `Selecciona el proyecto en ${missing.length} día(s) con horas cargadas.`
           : missingSite.length
           ? `Selecciona el sitio Veolia en ${missingSite.length} día(s).`
@@ -226,6 +305,10 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
             <label>
               <input type="checkbox" checked={showNote} onChange={() => toggleColumn("note")} />
               Notas
+            </label>
+            <label>
+              <input type="checkbox" checked={showMulti} onChange={() => toggleColumn("multi")} />
+              Multi-Proyectos
             </label>
             {FLAGS.map((flag) => (
               <label key={flag.key}>
@@ -322,6 +405,11 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
                 </th>
               ))}
               {showNote && <th>Notas</th>}
+              {showMulti && (
+                <th className="num" title="Varios proyectos el mismo día: crea subfilas para ese día">
+                  Multi-Proy
+                </th>
+              )}
               {flags.map((flag) => (
                 <th key={flag.key} className="num">
                   {flag.name}
@@ -335,28 +423,41 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
               <tbody key={employee.id}>
                 {visibleEmployees.length > 1 && (
                   <tr className="group-row">
-                    <th colSpan={3 + columns.length + flags.length + (showNote ? 1 : 0)}>{employee.name}</th>
+                    <th colSpan={3 + columns.length + flags.length + (showNote ? 1 : 0) + (showMulti ? 1 : 0)}>
+                      {employee.name}
+                    </th>
                   </tr>
                 )}
                 {employeeRows.map((row) => (
                   <tr
                     key={row.key}
-                    className={[row.nonWorking && "row-off", invalid.has(row.key) && "row-invalid"].filter(Boolean).join(" ")}
+                    className={[
+                      row.nonWorking && "row-off",
+                      row.sub && "row-sub",
+                      invalid.has(row.key) && "row-invalid",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
                   >
-                    <td>
-                      {WEEKDAYS[row.weekday]}
-                      {row.holiday && <span className="holiday">{row.holiday}</span>}
-                    </td>
+                    {row.sub ? (
+                      <td className="sub-mark" aria-label={`Otro proyecto del ${formatDate(row.date)}`}>
+                        ↳
+                      </td>
+                    ) : (
+                      <td>
+                        {WEEKDAYS[row.weekday]}
+                        {row.holiday && <span className="holiday">{row.holiday}</span>}
+                      </td>
+                    )}
                     <td>{formatDate(row.date)}</td>
                     <td>
                       <select
                         value={row.projectId ?? ""}
                         aria-label={`Proyecto del ${formatDate(row.date)}`}
                         onChange={(event) =>
-                          update(row.key, (current) => ({
-                            ...current,
-                            projectId: event.target.value ? Number(event.target.value) : null,
-                          }))
+                          update(row.key, (current) =>
+                            withProject(current, event.target.value ? Number(event.target.value) : null),
+                          )
                         }
                       >
                         <option value="">—</option>
@@ -408,7 +509,14 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
                       )}
                     </td>
                     {columns.map((type) => (
-                      <td key={type.id} className={Number(row.hours[type.id]) > 0 ? "num filled" : "num"}>
+                      <td
+                        key={type.id}
+                        className={
+                          Number(row.hours[type.id]) > 0 || (zeroHours(row.projectId) && row.hours[type.id] === "0")
+                            ? "num filled"
+                            : "num"
+                        }
+                      >
                         {type.input === "check" ? (
                           <input
                             type="checkbox"
@@ -443,6 +551,41 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
                         />
                       </td>
                     )}
+                    {showMulti && (
+                      <td className={row.multi ? "num filled multi-cell" : "num multi-cell"}>
+                        {row.sub ? (
+                          <button
+                            type="button"
+                            className="row-action"
+                            title="Quitar esta subfila"
+                            aria-label={`Quitar subfila del ${formatDate(row.date)}`}
+                            onClick={() => removeSubrow(row)}
+                          >
+                            ×
+                          </button>
+                        ) : (
+                          <>
+                            <input
+                              type="checkbox"
+                              aria-label={`Multi-Proyectos ${formatDate(row.date)}`}
+                              checked={row.multi}
+                              onChange={(event) => toggleMulti(row, event.target.checked)}
+                            />
+                            {row.multi && (
+                              <button
+                                type="button"
+                                className="row-action"
+                                title="Agregar otro proyecto este día"
+                                aria-label={`Agregar proyecto el ${formatDate(row.date)}`}
+                                onClick={() => addSubrow(row)}
+                              >
+                                +
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </td>
+                    )}
                     {flags.map((flag) => (
                       <td key={flag.key} className={row[flag.key] ? "num filled" : "num"}>
                         <input
@@ -463,9 +606,11 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
                     </td>
                   ))}
                   {showNote && <td />}
+                  {showMulti && <td className="num">{new Set(employeeRows.filter((row) => row.sub).map((row) => row.date)).size || ""}</td>}
                   {flags.map((flag) => (
                     <td key={flag.key} className="num">
-                      {employeeRows.filter((row) => row[flag.key]).length}
+                      {/* Días con la marca (un día Multi-Proyectos cuenta una vez) */}
+                      {new Set(employeeRows.filter((row) => row[flag.key]).map((row) => row.date)).size}
                     </td>
                   ))}
                 </tr>

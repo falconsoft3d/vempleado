@@ -7,11 +7,18 @@ export const formatHours = (hours: number) => hoursFormat.format(hours);
 /** Horas Total (ponderadas): "—" si el Odoo conectado todavía no las calcula. */
 export const formatWeighted = (hours: number | null | undefined) => (hours == null ? "—" : formatHours(hours));
 
-/** Columnas de horas extra (netas) que van después de Horas Netas en las tablas del detalle. */
+/** Columnas de horas extra (presencia) que van después de Horas Presencia en las tablas del detalle. */
 export const OVERTIME_COLUMNS = [
   { key: "hours_50", label: "Horas al 50%" },
   { key: "hours_100", label: "Horas al 100%" },
 ] as const;
+/** Columna "Plus": tilde si hay horas con Plus Distancia (va antes de Horas Presencia). */
+export const PLUS_COLUMN = { key: "plus_distancia", label: "Plus" } as const;
+/** Tilde de la columna Plus; vacío si no hay Plus Distancia o el Odoo conectado no lo envía. */
+export const formatTick = (value: boolean | null | undefined) => (value ? "✓" : "");
+/** Valor de la columna Plus en el Excel. */
+export const tickCell = (value: boolean | null | undefined) => (value ? "Sí" : "");
+
 export type OptionalHours = "weighted_hours" | (typeof OVERTIME_COLUMNS)[number]["key"];
 
 /** Suma de una columna de horas opcional, o null si a alguna fila no se la mandó Odoo (versión anterior). */

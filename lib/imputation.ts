@@ -69,6 +69,10 @@ export type GridRow = {
   weekday: number;
   holiday: string | null;
   nonWorking: boolean;
+  /** Día con varias filas (Multi-Proyectos): va en todas las filas del día. */
+  multi: boolean;
+  /** Subfila de un día Multi-Proyectos (la primera fila del día es la principal). */
+  sub: boolean;
   projectId: number | null;
   siteId: number | null;
   opportunityId: number | null;
@@ -103,6 +107,7 @@ export function buildGrid(options: ImputationOptions, filter: Filter, employees:
         name: imputation.project_name ?? `#${imputation.project_id}`,
         site_required: imputation.project_site_required,
         opportunity_required: imputation.project_opportunity_required,
+        zero_hours: imputation.project_zero_hours ?? false,
       });
     }
   }
@@ -116,26 +121,63 @@ export function buildGrid(options: ImputationOptions, filter: Filter, employees:
       const holiday = holidays.get(date) ?? null;
       const nonWorking = weekday === 0 || weekday === 6 || holiday !== null;
       const previous = existing.get(key);
-      const hours: Record<number, string> = {};
-      let projectId: number | null = null;
-      // Las marcas y notas del día se graban en todas sus líneas
-      const plusDistancia = previous?.some((imputation) => imputation.plus_distancia) ?? false;
-      const hsNocturna = previous?.some((imputation) => imputation.hs_nocturna) ?? false;
-      const note = previous?.find((imputation) => imputation.note)?.note ?? "";
-      const siteId = previous?.find((imputation) => imputation.site_id)?.site_id ?? null;
-      const opportunityId = previous?.find((imputation) => imputation.opportunity_id)?.opportunity_id ?? null;
+      const day = { employeeId: employee.id, date, weekday, holiday, nonWorking };
 
       if (previous) {
-        projectId = previous[0].project_id;
+        // Una fila por proyecto (con su sitio, oportunidad, marcas y notas); con más de una, el día es Multi-Proyectos
+        const lines = new Map<string, ExistingImputation[]>();
         for (const imputation of previous) {
-          if (!typeIds.has(imputation.extra_hour_id)) continue;
-          hours[imputation.extra_hour_id] = String(Number(hours[imputation.extra_hour_id] ?? 0) + imputation.quantity);
+          const group = [
+            imputation.project_id,
+            imputation.site_id,
+            imputation.opportunity_id,
+            imputation.plus_distancia,
+            imputation.hs_nocturna,
+            imputation.note,
+          ].join("|");
+          lines.set(group, [...(lines.get(group) ?? []), imputation]);
         }
-      } else if (!nonWorking) {
-        projectId = defaultProjectId;
+        const multi = lines.size > 1;
+        [...lines.values()].forEach((group, index) => {
+          const hours: Record<number, string> = {};
+          for (const imputation of group) {
+            if (!typeIds.has(imputation.extra_hour_id)) continue;
+            hours[imputation.extra_hour_id] = String(Number(hours[imputation.extra_hour_id] ?? 0) + imputation.quantity);
+          }
+          const [first] = group;
+          rows.push({
+            ...day,
+            key: index ? `${key}|${index}` : key,
+            multi,
+            sub: index > 0,
+            projectId: first.project_id,
+            siteId: first.site_id,
+            opportunityId: first.opportunity_id,
+            hours,
+            plusDistancia: first.plus_distancia,
+            hsNocturna: first.hs_nocturna,
+            note: first.note ?? "",
+          });
+        });
+        continue;
+      }
+      const hours: Record<number, string> = {};
+      if (!nonWorking) {
         for (const type of options.hour_types) if (type.default_qty > 0) hours[type.id] = String(type.default_qty);
       }
-      rows.push({ key, employeeId: employee.id, date, weekday, holiday, nonWorking, projectId, siteId, opportunityId, hours, plusDistancia, hsNocturna, note });
+      rows.push({
+        ...day,
+        key,
+        multi: false,
+        sub: false,
+        projectId: nonWorking ? null : defaultProjectId,
+        siteId: null,
+        opportunityId: null,
+        hours,
+        plusDistancia: false,
+        hsNocturna: false,
+        note: "",
+      });
     }
   }
   return { employees, projects, defaultProjectId, rows };
@@ -145,8 +187,38 @@ export function rowHasHours(row: GridRow) {
   return Object.values(row.hours).some((value) => Number(value) > 0);
 }
 
+/** Tipo de hora en el que se ve el 0 de una ausencia (el mismo que usa Odoo al grabarla). */
+export function zeroHourType(hourTypes: HourType[]) {
+  const hours = hourTypes.filter((type) => type.input === "hours");
+  return hours.find((type) => type.default_qty > 0) ?? hours[0] ?? null;
+}
+
+let subrowCount = 0;
+
+/** Nueva subfila (vacía) para el mismo empleado y día que la fila dada. */
+export function newSubrow(row: GridRow): GridRow {
+  subrowCount += 1;
+  return {
+    ...row,
+    key: `${row.employeeId}|${row.date}|+${subrowCount}`,
+    multi: true,
+    sub: true,
+    projectId: null,
+    siteId: null,
+    opportunityId: null,
+    hours: {},
+    plusDistancia: false,
+    hsNocturna: false,
+    note: "",
+  };
+}
+
+const isEmptySubrow = (row: GridRow) =>
+  row.sub && !row.projectId && !rowHasHours(row) && !row.plusDistancia && !row.hsNocturna && !row.note.trim();
+
 export function toImputationRows(rows: GridRow[], hourTypes: HourType[]): ImputationRow[] {
-  return rows.map((row) => ({
+  // Las subfilas que quedaron vacías no se envían (la fila principal sí: vacía, borra lo que tenía el día)
+  return rows.filter((row) => !isEmptySubrow(row)).map((row) => ({
     employee_id: row.employeeId,
     date: row.date,
     project_id: row.projectId,

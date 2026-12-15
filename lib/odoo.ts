@@ -82,8 +82,9 @@ export type Named = { id: number; name: string };
 /**
  * site_required: al imputar en el proyecto se elige el sitio Veolia.
  * opportunity_required: al imputar en el proyecto se elige la oportunidad del CRM.
+ * zero_hours: ausencia (ej. "Ausente con aviso"), se registra el día con 0 horas; Odoo lo envía desde esa versión.
  */
-export type Project = Named & { site_required: boolean; opportunity_required: boolean };
+export type Project = Named & { site_required: boolean; opportunity_required: boolean; zero_hours?: boolean };
 export type ImputationOptions = {
   me: Named;
   subgroups: (Named & { members: Named[] })[];
@@ -100,6 +101,7 @@ export type ExistingImputation = {
   project_site_required: boolean;
   site_id: number | null;
   project_opportunity_required: boolean;
+  project_zero_hours?: boolean;
   opportunity_id: number | null;
   extra_hour_id: number;
   quantity: number;
@@ -148,11 +150,19 @@ export type DashboardProject = {
   hours: number;
   /** Horas Total (ponderadas por tipo de hora, Plus Distancia y HS Nocturna); Odoo las envía desde esa versión. */
   weighted_hours?: number;
-  /** Horas netas cargadas como HS 50% / HS 100%; Odoo las envía desde esa versión. */
+  /** Horas de presencia cargadas como HS 50% / HS 100%; Odoo las envía desde esa versión. */
   hours_50?: number;
   hours_100?: number;
+  /** Alguna hora con Plus Distancia en la obra; Odoo lo envía desde esa versión. */
+  plus_distancia?: boolean;
   /** Horas de cada empleado en la obra, de mayor a menor. */
-  employees: (Named & { hours: number; weighted_hours?: number; hours_50?: number; hours_100?: number })[];
+  employees: (Named & {
+    hours: number;
+    weighted_hours?: number;
+    hours_50?: number;
+    hours_100?: number;
+    plus_distancia?: boolean;
+  })[];
 };
 export type DashboardData = {
   date_from: string;

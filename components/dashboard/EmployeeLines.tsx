@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { formatHours, formatPercent, formatWeighted, sumWeighted } from "@/lib/dashboard";
+import { formatHours, formatPercent, formatTick, formatWeighted, PLUS_COLUMN, sumWeighted } from "@/lib/dashboard";
 import { formatDate } from "@/lib/imputation";
 import type { DashboardLine } from "@/lib/odoo";
 
@@ -10,7 +10,7 @@ export const yesNo = (value: boolean) => (value ? "Sí" : "");
 const LINE_HEADER = [
   "Fecha",
   "Tipo hora",
-  "Horas Netas",
+  "Horas Presencia",
   "Horas Total",
   "Sitio Veolia",
   "Oportunidad CRM",
@@ -34,7 +34,11 @@ export default function EmployeeLines({ lines }: { lines: DashboardLine[] }) {
       byEmployee.set(line.employee, group);
     }
     return [...byEmployee.values()]
-      .map((group) => ({ ...group, weighted: sumWeighted(group.lines) }))
+      .map((group) => ({
+        ...group,
+        weighted: sumWeighted(group.lines),
+        plus: group.lines.some((line) => line.plus_distancia),
+      }))
       .sort((a, b) => b.hours - a.hours);
   }, [lines]);
   const total = groups.reduce((acc, group) => acc + group.hours, 0);
@@ -46,7 +50,8 @@ export default function EmployeeLines({ lines }: { lines: DashboardLine[] }) {
           <tr>
             <th>Empleado</th>
             <th className="num">Líneas</th>
-            <th className="num">Horas Netas</th>
+            <th className="num">{PLUS_COLUMN.label}</th>
+            <th className="num">Horas Presencia</th>
             <th className="num">Horas Total</th>
             <th className="num">% de la obra</th>
           </tr>
@@ -75,13 +80,14 @@ export default function EmployeeLines({ lines }: { lines: DashboardLine[] }) {
                     {group.name}
                   </td>
                   <td className="num">{group.lines.length}</td>
+                  <td className="num">{formatTick(group.plus)}</td>
                   <td className="num">{formatHours(group.hours)}</td>
                   <td className="num">{formatWeighted(group.weighted)}</td>
                   <td className="num">{formatPercent(group.hours / (total || 1))}</td>
                 </tr>
                 {open && (
                   <tr className="detail-row">
-                    <td colSpan={5}>
+                    <td colSpan={6}>
                       <div className="table-wrap detail-wrap">
                         <table className="grid-table data-table">
                           <thead>

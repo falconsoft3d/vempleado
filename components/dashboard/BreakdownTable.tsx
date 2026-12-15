@@ -4,11 +4,14 @@ import { Fragment, useState } from "react";
 import {
   formatHours,
   formatPercent,
+  formatTick,
   formatWeighted,
   OVERTIME_COLUMNS,
+  PLUS_COLUMN,
   projectLabel,
   sumOptional,
   sumWeighted,
+  tickCell,
 } from "@/lib/dashboard";
 import type { DashboardEmployee, DashboardProject, Named } from "@/lib/odoo";
 import type { Sheet } from "@/lib/xlsx";
@@ -23,14 +26,17 @@ export type Group = {
   hours: number;
   /** Horas Total (ponderadas); null si el Odoo conectado no las envía. */
   weighted_hours: number | null;
-  /** Horas netas al 50% y al 100%; null si el Odoo conectado no las envía. */
+  /** Horas de presencia al 50% y al 100%; null si el Odoo conectado no las envía. */
   hours_50: number | null;
   hours_100: number | null;
+  /** Alguna hora con Plus Distancia (columna Plus). */
+  plus_distancia: boolean;
   items: (Named & {
     hours: number;
     weighted_hours: number | null;
     hours_50: number | null;
     hours_100: number | null;
+    plus_distancia: boolean;
   })[];
 };
 
@@ -67,7 +73,8 @@ export const groupingColumns = (grouping: Grouping): Column[] => [
     key: column.header,
     label: column.header,
   })),
-  { key: "hours", label: "Horas Netas" },
+  PLUS_COLUMN,
+  { key: "hours", label: "Horas Presencia" },
   ...OVERTIME_COLUMNS,
   { key: "weighted_hours", label: "Horas Total" },
   { key: "share", label: "%" },
@@ -77,6 +84,7 @@ const NO_DEPARTMENT = "Sin departamento";
 
 /** Horas Total y horas al 50% / 100% de un grupo, sumando su reparto. */
 const optionalSums = (items: Group["items"]) => ({
+  plus_distancia: items.some((item) => item.plus_distancia),
   weighted_hours: sumWeighted(items),
   hours_50: sumOptional(items, "hours_50"),
   hours_100: sumOptional(items, "hours_100"),
@@ -111,6 +119,7 @@ export function employeesWithoutHours(
       weighted_hours: 0,
       hours_50: 0,
       hours_100: 0,
+      plus_distancia: false,
       items: [],
     }))
     .sort((a, b) => a.name.localeCompare(b.name, "es"));
@@ -133,6 +142,7 @@ export function employeeGroups(projects: DashboardProject[], employees: Dashboar
         weighted_hours: null,
         hours_50: null,
         hours_100: null,
+        plus_distancia: false,
         items: [],
       };
       group.hours += employee.hours;
@@ -143,6 +153,7 @@ export function employeeGroups(projects: DashboardProject[], employees: Dashboar
         weighted_hours: employee.weighted_hours ?? null,
         hours_50: employee.hours_50 ?? null,
         hours_100: employee.hours_100 ?? null,
+        plus_distancia: employee.plus_distancia ?? false,
       });
       groups.set(employee.id, group);
     }
@@ -169,6 +180,7 @@ export function departmentGroups(employeeRows: Group[], employees: DashboardEmpl
       weighted_hours: null,
       hours_50: null,
       hours_100: null,
+      plus_distancia: false,
       items: [],
     };
     group.hours += row.hours;
@@ -179,6 +191,7 @@ export function departmentGroups(employeeRows: Group[], employees: DashboardEmpl
       weighted_hours: row.weighted_hours,
       hours_50: row.hours_50,
       hours_100: row.hours_100,
+      plus_distancia: row.plus_distancia,
     });
     groups.set(departmentId, group);
   }
@@ -196,12 +209,13 @@ export function groupSheets(grouping: Grouping, groups: Group[], total: number):
   return [
     {
       name: grouping.title,
-      widths: [36, ...grouping.columns.map((column) => column.width), 12, 12, 12, 12, 8],
+      widths: [36, ...grouping.columns.map((column) => column.width), 8, 12, 12, 12, 12, 8],
       rows: [
         [
           grouping.header,
           ...grouping.columns.map((column) => column.header),
-          "Horas Netas",
+          PLUS_COLUMN.label,
+          "Horas Presencia",
           ...overtimeHeaders,
           "Horas Total",
           "%",
@@ -209,6 +223,7 @@ export function groupSheets(grouping: Grouping, groups: Group[], total: number):
         ...groups.map((group) => [
           group.name,
           ...group.columns,
+          tickCell(group.plus_distancia),
           group.hours,
           ...overtimeValues(group),
           group.weighted_hours,
@@ -217,6 +232,7 @@ export function groupSheets(grouping: Grouping, groups: Group[], total: number):
         [
           "Total",
           ...grouping.columns.map(() => ""),
+          "",
           total,
           ...OVERTIME_COLUMNS.map((column) => sumOptional(groups, column.key)),
           sumWeighted(groups),
@@ -226,12 +242,13 @@ export function groupSheets(grouping: Grouping, groups: Group[], total: number):
     },
     {
       name: "Reparto",
-      widths: [36, 44, 12, 12, 12, 12, 12],
+      widths: [36, 44, 8, 12, 12, 12, 12, 12],
       rows: [
         [
           grouping.header,
           grouping.itemHeader,
-          "Horas Netas",
+          PLUS_COLUMN.label,
+          "Horas Presencia",
           ...overtimeHeaders,
           "Horas Total",
           `% del ${grouping.header.toLowerCase()}`,
@@ -240,6 +257,7 @@ export function groupSheets(grouping: Grouping, groups: Group[], total: number):
           group.items.map((item) => [
             group.name,
             item.name,
+            tickCell(item.plus_distancia),
             item.hours,
             ...overtimeValues(item),
             item.weighted_hours,
@@ -282,7 +300,8 @@ export default function BreakdownTable({
                 {column.header}
               </th>
             ))}
-            {shows("hours") && <th className="num">Horas Netas</th>}
+            {shows(PLUS_COLUMN.key) && <th className="num">{PLUS_COLUMN.label}</th>}
+            {shows("hours") && <th className="num">Horas Presencia</th>}
             {overtimeColumns.map((column) => (
               <th key={column.key} className="num">
                 {column.label}
@@ -320,6 +339,7 @@ export default function BreakdownTable({
                       {group.columns[column.index] ?? "—"}
                     </td>
                   ))}
+                  {shows(PLUS_COLUMN.key) && <td className="num">{formatTick(group.plus_distancia)}</td>}
                   {shows("hours") && <td className="num">{formatHours(group.hours)}</td>}
                   {overtimeColumns.map((column) => (
                     <td key={column.key} className="num">
@@ -335,6 +355,7 @@ export default function BreakdownTable({
                       colSpan={
                         columns.length +
                         1 +
+                        Number(shows(PLUS_COLUMN.key)) +
                         Number(shows("hours")) +
                         overtimeColumns.length +
                         Number(shows("weighted_hours")) +
@@ -349,7 +370,8 @@ export default function BreakdownTable({
                             <thead>
                               <tr>
                                 <th>{grouping.itemHeader}</th>
-                                <th className="num">Horas Netas</th>
+                                <th className="num">{PLUS_COLUMN.label}</th>
+                                <th className="num">Horas Presencia</th>
                                 {OVERTIME_COLUMNS.map((column) => (
                                   <th key={column.key} className="num">
                                     {column.label}
@@ -363,6 +385,7 @@ export default function BreakdownTable({
                               {group.items.map((item) => (
                                 <tr key={item.id}>
                                   <td>{item.name}</td>
+                                  <td className="num">{formatTick(item.plus_distancia)}</td>
                                   <td className="num">{formatHours(item.hours)}</td>
                                   {OVERTIME_COLUMNS.map((column) => (
                                     <td key={column.key} className="num">
