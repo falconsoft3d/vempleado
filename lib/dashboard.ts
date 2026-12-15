@@ -45,9 +45,16 @@ export function projectCode(project: DashboardProject) {
   return project.code;
 }
 
-/** Nombre de la obra seguido del código entre corchetes (ej. Eficiencia Coagulantes [45806]). */
-export function projectLabel(project: Pick<DashboardProject, "name" | "code">) {
-  return project.name === project.code ? `[${project.code}]` : `${project.name} [${project.code}]`;
+/** " - selección" (sitio Veolia / oportunidad CRM) para poner tras el código; vacío si la obra no tiene. */
+export const selectionSuffix = (selection?: string | null) => (selection ? ` - ${selection}` : "");
+
+/**
+ * Nombre de la obra seguido del código entre corchetes y de lo elegido en la fila
+ * (ej. Eficiencia Coagulantes [45806], Gestión Comercial de Proyectos [954] - Oportunidad X).
+ */
+export function projectLabel(project: Pick<DashboardProject, "name" | "code" | "selection">) {
+  const base = project.name === project.code ? `[${project.code}]` : `${project.name} [${project.code}]`;
+  return base + selectionSuffix(project.selection);
 }
 
 // Rampa secuencial de #714B67 (claro → oscuro), validada: un tono, luminosidad monótona, extremo claro ≥ 2:1
@@ -70,10 +77,19 @@ export function rampStep(value: number, max: number) {
 export const inkForStep = (step: number, darkInkSteps = DARK_INK_STEPS) => (step < darkInkSteps ? "#1d2330" : "#ffffff");
 
 /** Un bloque o porción: una obra (con código y cliente) o un empleado (solo nombre). */
-export type ChartItem = { id: number; name: string; code?: string; detail?: string | null; hours: number };
+export type ChartItem = {
+  id: number;
+  name: string;
+  code?: string;
+  selection?: string | null;
+  detail?: string | null;
+  hours: number;
+};
 
 export const chartItemLabel = (item: ChartItem) =>
-  !item.code ? item.name : item.name === item.code ? `[${item.code}]` : `${item.name} [${item.code}]`;
+  !item.code
+    ? item.name
+    : (item.name === item.code ? `[${item.code}]` : `${item.name} [${item.code}]`) + selectionSuffix(item.selection);
 
 // ------------------------------------------------------- Treemap (squarified)
 

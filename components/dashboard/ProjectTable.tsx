@@ -20,6 +20,8 @@ import {
   formatWeighted,
   OVERTIME_COLUMNS,
   PLUS_COLUMN,
+  projectLabel,
+  selectionSuffix,
   sumOptional,
   sumWeighted,
   tickCell,
@@ -206,7 +208,7 @@ export default function ProjectTable(props: Props) {
           ],
           ...projects.map((project) => [
             project.code,
-            project.name,
+            project.name + selectionSuffix(project.selection),
             project.client,
             project.cost_center,
             tickCell(project.plus_distancia),
@@ -235,7 +237,7 @@ export default function ProjectTable(props: Props) {
     const projectLines = lines[project.id] ?? [];
     downloadXlsx(`horas_${project.code}_${period}`, [
       {
-        name: `${project.code} ${project.name}`,
+        name: `${project.code} ${project.name}${selectionSuffix(project.selection)}`,
         widths: [12, 28, 14, 12, 12, 28, 28, 12, 12, 40, 24],
         rows: [DETAIL_HEADER, ...projectLines.map(detailRow)],
       },
@@ -359,7 +361,7 @@ export default function ProjectTable(props: Props) {
                           <span className="caret" aria-hidden="true">
                             {open ? "▾" : "▸"}
                           </span>
-                          [{project.code}] {project.name}
+                          {projectLabel(project)}
                         </td>
                         {shows("client") && <td>{project.client ?? "—"}</td>}
                         {shows("cost_center") && <td>{project.cost_center ?? "—"}</td>}

@@ -151,7 +151,7 @@ export function saveImputations(baseUrl: string, token: string, rows: Imputation
 
 export type DashboardProject = {
   /**
-   * Id de la fila. Las obras con sitio Veolia u oportunidad CRM se separan por lo elegido ("Obra - selección"):
+   * Id de la fila. Las obras con sitio Veolia u oportunidad CRM se separan por lo elegido ("Obra [código] - selección"):
    * esas filas traen un id propio y project_id/site_id/opportunity_id (Odoo los envía desde esa versión).
    */
   id: number;
@@ -160,6 +160,8 @@ export type DashboardProject = {
   opportunity_id?: number | null;
   code: string;
   name: string;
+  /** Sitio Veolia / oportunidad CRM elegidos en la fila; se muestra tras el código. Odoo lo envía desde esa versión. */
+  selection?: string | null;
   cost_center: string | null;
   client: string | null;
   hours: number;

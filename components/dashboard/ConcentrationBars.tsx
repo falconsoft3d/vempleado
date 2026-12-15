@@ -1,4 +1,4 @@
-import { barWidth, formatHours, formatPercent, projectCode, projectLabel } from "@/lib/dashboard";
+import { barWidth, formatHours, formatPercent, projectCode, projectLabel, selectionSuffix } from "@/lib/dashboard";
 import type { DashboardProject } from "@/lib/odoo";
 
 const TOP = 3;
@@ -11,7 +11,7 @@ export default function ConcentrationBars({ projects, total }: { projects: Dashb
     ...top.map((project) => ({
       key: String(project.id),
       title: project.name,
-      subtitle: `[${projectCode(project)}]`,
+      subtitle: `[${projectCode(project)}]${selectionSuffix(project.selection)}`,
       hours: project.hours,
       emphasis: true,
     })),

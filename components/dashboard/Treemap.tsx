@@ -8,6 +8,7 @@ import {
   inkForStep,
   PROJECT_PALETTE,
   rampStep,
+  selectionSuffix,
   squarify,
   type ChartItem,
   type Palette,
@@ -44,7 +45,7 @@ export default function Treemap({ items, total, palette = PROJECT_PALETTE, onSel
         const big = tile.w >= 150 && tile.h >= 70;
         const medium = tile.w >= 80 && tile.h >= 44;
         const label = `${itemLabel(tile)}: ${formatHours(tile.hours)} horas (${formatPercent(tile.hours / total)})`;
-        const code = tile.code ? `[${tile.code}] · ` : "";
+        const code = tile.code ? `[${tile.code}]${selectionSuffix(tile.selection)} · ` : "";
         return (
           <div
             key={tile.id}
@@ -89,7 +90,7 @@ export default function Treemap({ items, total, palette = PROJECT_PALETTE, onSel
               <>
                 {showName(tile) && <span className="tile-small tile-name">{tile.name}</span>}
                 <span className="tile-small">
-                  {tile.code ? `[${tile.code}] ` : ""}({formatHours(tile.hours)}h)
+                  {tile.code ? `[${tile.code}]${selectionSuffix(tile.selection)} ` : ""}({formatHours(tile.hours)}h)
                 </span>
               </>
             ) : null}
