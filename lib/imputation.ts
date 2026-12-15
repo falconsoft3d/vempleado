@@ -108,6 +108,7 @@ export function buildGrid(options: ImputationOptions, filter: Filter, employees:
         site_required: imputation.project_site_required,
         opportunity_required: imputation.project_opportunity_required,
         zero_hours: imputation.project_zero_hours ?? false,
+        zero_on_select: imputation.project_zero_on_select ?? false,
       });
     }
   }

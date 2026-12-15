@@ -79,9 +79,15 @@ export default function GridStep({ options, filter, grid, onBack, onSaved }: Pro
   /** La fila graba al menos una línea: tiene horas, o es una ausencia (se registra con 0 horas). */
   const hasLine = (row: GridRow) => rowHasHours(row) || zeroHours(row.projectId);
 
-  /** Cambia el proyecto de una fila; al elegir una ausencia sus horas pasan a 0. */
+  const zeroOnSelect = (projectId: number | null) =>
+    projects.some((project) => project.id === projectId && project.zero_on_select);
+
+  /**
+   * Cambia el proyecto de una fila. "Ausente sin aviso" (zero_on_select) pone las horas en 0; "Ausente con aviso"
+   * mantiene las del día y el usuario puede poner 0.
+   */
   function withProject(row: GridRow, projectId: number | null): GridRow {
-    if (!zeroHours(projectId)) return { ...row, projectId };
+    if (!zeroOnSelect(projectId)) return { ...row, projectId };
     return { ...row, projectId, hours: zeroType ? { [zeroType.id]: "0" } : {} };
   }
 

@@ -93,6 +93,7 @@ export async function saveImputationAction(rows: odoo.ImputationRow[]) {
 
 export async function dashboardDetailAction(
   projectId: number,
+  selection: odoo.DetailSelection,
   dateFrom: string,
   dateTo: string,
   employeeIds: number[],
@@ -100,6 +101,6 @@ export async function dashboardDetailAction(
   jobIds: number[],
 ) {
   return withSession((s) =>
-    odoo.getDashboardDetail(s.url, s.token, projectId, dateFrom, dateTo, employeeIds, departmentId, jobIds),
+    odoo.getDashboardDetail(s.url, s.token, projectId, selection, dateFrom, dateTo, employeeIds, departmentId, jobIds),
   );
 }

@@ -82,9 +82,16 @@ export type Named = { id: number; name: string };
 /**
  * site_required: al imputar en el proyecto se elige el sitio Veolia.
  * opportunity_required: al imputar en el proyecto se elige la oportunidad del CRM.
- * zero_hours: ausencia (ej. "Ausente con aviso"), se registra el día con 0 horas; Odoo lo envía desde esa versión.
+ * zero_hours: ausencia, se puede registrar el día con 0 horas; Odoo lo envía desde esa versión.
+ * zero_on_select: al elegirla las horas del día pasan a 0 (ej. "Ausente sin aviso"); sin ella se mantienen
+ * y el usuario puede poner 0 (ej. "Ausente con aviso").
  */
-export type Project = Named & { site_required: boolean; opportunity_required: boolean; zero_hours?: boolean };
+export type Project = Named & {
+  site_required: boolean;
+  opportunity_required: boolean;
+  zero_hours?: boolean;
+  zero_on_select?: boolean;
+};
 export type ImputationOptions = {
   me: Named;
   subgroups: (Named & { members: Named[] })[];
@@ -102,6 +109,7 @@ export type ExistingImputation = {
   site_id: number | null;
   project_opportunity_required: boolean;
   project_zero_hours?: boolean;
+  project_zero_on_select?: boolean;
   opportunity_id: number | null;
   extra_hour_id: number;
   quantity: number;
@@ -142,7 +150,14 @@ export function saveImputations(baseUrl: string, token: string, rows: Imputation
 // ------------------------------------------------------- Dashboard
 
 export type DashboardProject = {
+  /**
+   * Id de la fila. Las obras con sitio Veolia u oportunidad CRM se separan por lo elegido ("Obra - selección"):
+   * esas filas traen un id propio y project_id/site_id/opportunity_id (Odoo los envía desde esa versión).
+   */
   id: number;
+  project_id?: number;
+  site_id?: number | null;
+  opportunity_id?: number | null;
   code: string;
   name: string;
   cost_center: string | null;
@@ -222,10 +237,14 @@ export function selectedJobIds(data: DashboardData | null) {
   return data?.job_ids ?? (data?.job_id ? [data.job_id] : []);
 }
 
+/** Filas "Obra - selección": el detalle trae solo las líneas con ese sitio y esa oportunidad. */
+export type DetailSelection = { site_id: number | null; opportunity_id: number | null } | null;
+
 export function getDashboardDetail(
   baseUrl: string,
   token: string,
   projectId: number,
+  selection: DetailSelection,
   dateFrom: string,
   dateTo: string,
   employeeIds: number[],
@@ -235,6 +254,7 @@ export function getDashboardDetail(
   return call<{ lines: DashboardLine[] }>(baseUrl, "/bim/portal/dashboard/detail", {
     token,
     project_id: projectId,
+    ...(selection ? { by_selection: true, ...selection } : {}),
     date_from: dateFrom,
     date_to: dateTo,
     employee_ids: employeeIds,

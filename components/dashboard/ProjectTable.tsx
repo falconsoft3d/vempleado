@@ -157,7 +157,20 @@ export default function ProjectTable(props: Props) {
     setOpenId(project.id);
     if (lines[project.id]) return;
     startLoading(async () => {
-      const result = await dashboardDetailAction(project.id, from, to, employeeIds, departmentId, jobIds);
+      // Filas "Obra - selección": solo las líneas con ese sitio / oportunidad
+      const selection =
+        project.project_id != null
+          ? { site_id: project.site_id ?? null, opportunity_id: project.opportunity_id ?? null }
+          : null;
+      const result = await dashboardDetailAction(
+        project.project_id ?? project.id,
+        selection,
+        from,
+        to,
+        employeeIds,
+        departmentId,
+        jobIds,
+      );
       if (!result.ok) {
         setError(result.error);
         return;
