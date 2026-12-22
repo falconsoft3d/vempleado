@@ -12,6 +12,23 @@ export const OVERTIME_COLUMNS = [
   { key: "hours_50", label: "Horas al 50%" },
   { key: "hours_100", label: "Horas al 100%" },
 ] as const;
+type SplitRow = { hours: number; hours_50?: number | null; hours_100?: number | null };
+/**
+ * Horas Normales: Horas Presencia menos las horas al 50% y al 100% (que están incluidas en la presencia);
+ * null si el Odoo conectado no envía las horas extra.
+ */
+export function normalHours(row: SplitRow) {
+  if (row.hours_50 == null || row.hours_100 == null) return null;
+  return Math.round((row.hours - row.hours_50 - row.hours_100) * 100) / 100;
+}
+/**
+ * Columnas que reparten Horas Presencia y van justo después de ella:
+ * Horas Normales, Horas al 50% y Horas al 100%, con el valor de cada una para una fila.
+ */
+export const SPLIT_COLUMNS: { key: string; label: string; value: (row: SplitRow) => number | null }[] = [
+  { key: "normal_hours", label: "Horas Normales", value: normalHours },
+  ...OVERTIME_COLUMNS.map((column) => ({ ...column, value: (row: SplitRow) => row[column.key] ?? null })),
+];
 /** Columna "Plus": tilde si hay horas con Plus Distancia (va antes de Horas Presencia). */
 export const PLUS_COLUMN = { key: "plus_distancia", label: "Plus" } as const;
 /** Tilde de la columna Plus; vacío si no hay Plus Distancia o el Odoo conectado no lo envía. */

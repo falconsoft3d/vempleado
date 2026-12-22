@@ -18,10 +18,10 @@ import {
   formatPercent,
   formatTick,
   formatWeighted,
-  OVERTIME_COLUMNS,
   PLUS_COLUMN,
   projectLabel,
   selectionSuffix,
+  SPLIT_COLUMNS,
   sumOptional,
   sumWeighted,
   tickCell,
@@ -59,7 +59,7 @@ const COLUMNS: Record<View, { fixed: string; columns: Column[] }> = {
       { key: "cost_center", label: "Centro de costos" },
       PLUS_COLUMN,
       { key: "hours", label: "Horas Presencia" },
-      ...OVERTIME_COLUMNS,
+      ...SPLIT_COLUMNS.map(({ key, label }) => ({ key, label })),
       { key: "weighted_hours", label: "Horas Total" },
       { key: "share", label: "%" },
     ],
@@ -193,7 +193,7 @@ export default function ProjectTable(props: Props) {
     downloadXlsx(`detalle-obras_${period}`, [
       {
         name: "Detalle por obra",
-        widths: [12, 40, 30, 20, 8, 12, 12, 12, 12, 8],
+        widths: [12, 40, 30, 20, 8, 12, 12, 12, 12, 12, 8],
         rows: [
           [
             "Código",
@@ -202,7 +202,7 @@ export default function ProjectTable(props: Props) {
             "Centro de costos",
             PLUS_COLUMN.label,
             "Horas Presencia",
-            ...OVERTIME_COLUMNS.map((column) => column.label),
+            ...SPLIT_COLUMNS.map((column) => column.label),
             "Horas Total",
             "%",
           ],
@@ -213,7 +213,7 @@ export default function ProjectTable(props: Props) {
             project.cost_center,
             tickCell(project.plus_distancia),
             project.hours,
-            ...OVERTIME_COLUMNS.map((column) => project[column.key] ?? null),
+            ...SPLIT_COLUMNS.map((column) => column.value(project)),
             project.weighted_hours ?? null,
             Math.round((project.hours / total) * 1000) / 10,
           ]),
@@ -224,7 +224,13 @@ export default function ProjectTable(props: Props) {
             "",
             "",
             total,
-            ...OVERTIME_COLUMNS.map((column) => sumOptional(projects, column.key)),
+            ...SPLIT_COLUMNS.map((column) =>
+              column.value({
+                hours: total,
+                hours_50: sumOptional(projects, "hours_50"),
+                hours_100: sumOptional(projects, "hours_100"),
+              }),
+            ),
             totalWeighted,
             100,
           ],
@@ -330,7 +336,7 @@ export default function ProjectTable(props: Props) {
                   {shows("cost_center") && <th>Centro de costos</th>}
                   {shows(PLUS_COLUMN.key) && <th className="num">{PLUS_COLUMN.label}</th>}
                   {shows("hours") && <th className="num">Horas Presencia</th>}
-                  {OVERTIME_COLUMNS.filter((column) => shows(column.key)).map((column) => (
+                  {SPLIT_COLUMNS.filter((column) => shows(column.key)).map((column) => (
                     <th key={column.key} className="num">
                       {column.label}
                     </th>
@@ -371,9 +377,9 @@ export default function ProjectTable(props: Props) {
                           </td>
                         )}
                         {shows("hours") && <td className="num">{formatHours(project.hours)}</td>}
-                        {OVERTIME_COLUMNS.filter((column) => shows(column.key)).map((column) => (
+                        {SPLIT_COLUMNS.filter((column) => shows(column.key)).map((column) => (
                           <td key={column.key} className="num">
-                            {formatWeighted(project[column.key])}
+                            {formatWeighted(column.value(project))}
                           </td>
                         ))}
                         {shows("weighted_hours") && <td className="num">{formatWeighted(project.weighted_hours)}</td>}
